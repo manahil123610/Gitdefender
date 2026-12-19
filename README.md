@@ -39,7 +39,9 @@ venv\Scripts\python.exe -m uvicorn index:app --port 8000
 
 Open `http://localhost:8000/` for the review workbench: enter a GitHub pull request URL, upload a `.diff` (500 KB limit) or click **Load demo**. Without a key the app still works in static-analysis mode and shows a warning.
 
-Environment variables: `LLM_BASE_URL`, `LLM_API_KEY`, `MODEL_NAME`; optional `GITHUB_TOKEN` raises the GitHub API limit and allows private repositories. Environment variables take precedence over `.env`; never commit `.env`.
+Environment variables: `LLM_BASE_URL`, `LLM_API_KEY`, `MODEL_NAME`; optional `GITHUB_TOKEN` (classic token, no scopes) raises the GitHub API limit and allows private repositories. `GITHUB_TOKEN` is read from the project-root `.env` with `override=True`, stripping whitespace and surrounding quotes. Environment variables take precedence over `.env` for the LLM settings; never commit `.env`.
+
+GitHub API failures return specific messages (invalid token, rate limit with reset time, denied access, not found, diff too large, secondary rate limit with retry delay). If an authenticated diff request gets HTTP 401, it retries once without the token and adds `GITHUB_TOKEN was rejected (401); used unauthenticated access.` to the result warnings. The token is never logged or returned. At startup the server logs `GITHUB_TOKEN configured: yes/no (classic/fine-grained/unknown, N characters)`, and `GET /api/diag/github` (localhost only, otherwise 404) returns token presence/type, authentication state and GitHub rate-limit details.
 
 ## Record the demo once (so "Load demo" is instant and never fails)
 
