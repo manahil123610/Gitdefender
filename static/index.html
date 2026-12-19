@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gitdefender</title>
+<meta name="description" content="Multi-agent pull request review workbench.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <h1 class="wordmark">Gitdefender</h1>
+  <p class="topbar-note">Multi-agent pull request review</p>
+</header>
+
+<main class="page">
+  <section class="input-strip" aria-label="Analyze a pull request">
+    <form id="analyze-form" class="input-row" novalidate>
+      <label class="visually-hidden" for="pr-url">Pull request URL</label>
+      <input id="pr-url" name="pr_url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://github.com/owner/repo/pull/123" aria-describedby="execution-note">
+      <button id="analyze-btn" class="btn btn-primary" type="submit">Analyze</button>
+      <button id="upload-btn" class="btn btn-secondary" type="button">Upload .diff</button>
+      <input id="diff-file" class="visually-hidden" type="file" accept=".diff" tabindex="-1" aria-hidden="true">
+      <button id="demo-btn" class="btn btn-text" type="button">Load demo</button>
+    </form>
+    <p id="execution-note" class="execution-note">Tests run only for the built-in demo. Code from submitted pull requests is never executed.</p>
+    <div id="status-region" class="status-region" role="status" aria-live="polite"></div>
+  </section>
+
+  <div class="workbench">
+    <nav class="panel files-panel" aria-labelledby="files-heading">
+      <h2 id="files-heading" class="panel-heading">Files</h2>
+      <ul id="file-list" class="file-list" role="listbox" aria-labelledby="files-heading"></ul>
+      <p id="files-empty" class="empty-note">No files yet.</p>
+    </nav>
+
+    <section class="panel diff-panel" aria-labelledby="diff-heading">
+      <div class="diff-head">
+        <h2 id="diff-heading" class="panel-heading">Diff</h2>
+        <span id="diff-file-name" class="diff-file-name"></span>
+      </div>
+      <div id="empty-state" class="empty-state">
+        <p class="empty-lead">Paste a pull request URL, upload a .diff, or load the demo.</p>
+        <figure class="flow-figure">
+          <svg viewBox="0 0 540 168" role="img" aria-labelledby="flow-title flow-desc">
+            <title id="flow-title">Agent flow</title>
+            <desc id="flow-desc">Repo feeds Review, Security and Testing in parallel. They feed Risk. Risk sends low-confidence findings back to Security for one re-check, then feeds Report.</desc>
+            <defs>
+              <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0 0 L8 4 L0 8 Z" fill="#6B675F"></path>
+              </marker>
+            </defs>
+            <g fill="#FBFAF7" stroke="#D8D3C8" stroke-width="1">
+              <rect x="8" y="64" width="66" height="36" rx="2"></rect>
+              <rect x="110" y="10" width="80" height="28" rx="2"></rect>
+              <rect x="110" y="68" width="80" height="28" rx="2"></rect>
+              <rect x="110" y="126" width="80" height="28" rx="2"></rect>
+              <rect x="250" y="64" width="64" height="36" rx="2"></rect>
+              <rect x="388" y="64" width="76" height="36" rx="2"></rect>
+            </g>
+            <g fill="none" stroke="#6B675F" stroke-width="1.2" marker-end="url(#arrow)">
+              <path d="M74 78 H90 V24 H108"></path>
+              <path d="M74 82 H108"></path>
+              <path d="M74 86 H90 V140 H108"></path>
+              <path d="M190 24 H222 V78 H248"></path>
+              <path d="M190 82 H248"></path>
+              <path d="M190 140 H222 V86 H248"></path>
+              <path d="M314 82 H386"></path>
+              <path d="M282 64 V26 H176 V66"></path>
+            </g>
+            <g fill="#1C1B19" font-family="IBM Plex Mono, ui-monospace, Consolas, monospace" font-size="11" text-anchor="middle">
+              <text x="41" y="86">Repo</text>
+              <text x="150" y="28">Review</text>
+              <text x="150" y="86">Security</text>
+              <text x="150" y="144">Testing</text>
+              <text x="282" y="86">Risk</text>
+              <text x="426" y="86">Report</text>
+            </g>
+            <text x="229" y="19" fill="#6B675F" font-family="IBM Plex Mono, ui-monospace, Consolas, monospace" font-size="11" text-anchor="middle">re-check 1</text>
+          </svg>
+        </figure>
+      </div>
+      <div id="diff-view" class="diff-scroll" hidden></div>
+    </section>
+
+    <aside class="side-panel" aria-label="Risk and agent trace">
+      <section id="risk-section" class="panel risk-panel" aria-labelledby="risk-heading">
+        <h2 id="risk-heading" class="panel-heading">Risk</h2>
+        <div class="score-row">
+          <span id="score-value" class="score-value" aria-label="Risk score not available yet">&mdash;</span>
+          <span class="score-max">/100</span>
+          <span id="score-label" class="score-label">No analysis yet</span>
+        </div>
+        <ul id="breakdown" class="breakdown" aria-label="Risk score breakdown"></ul>
+      </section>
+
+      <section id="trace-section" class="panel trace-panel" aria-labelledby="trace-heading">
+        <details id="trace-details" class="trace-details" open>
+          <summary class="trace-toggle"><span id="trace-heading" class="panel-heading" role="heading" aria-level="2">Agent trace</span></summary>
+          <div id="trace-region" aria-live="polite" aria-atomic="false">
+            <ol id="trace-list" class="trace-list"></ol>
+            <p id="trace-empty" class="empty-note">No events yet.</p>
+          </div>
+        </details>
+        <div class="report-links">
+          <a id="download-report" class="download-link" href="#" hidden>Download report (.md)</a>
+        </div>
+        <details id="full-report" class="full-report" hidden>
+          <summary>Full report</summary>
+          <pre id="full-report-text" class="full-report-text" tabindex="0"></pre>
+        </details>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<script src="/static/app.js" defer></script>
+</body>
+</html>
