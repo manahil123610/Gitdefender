@@ -10,11 +10,7 @@ venv/
 *.pyo
 **/*.pyo
 .pytest_cache/
+.vercel/
 .vscode/
 opencode.json
-results.md
-eval_data/
-DONE.md
-FRONTEND_DONE.md
-NOTES.md
 AGENTS.md

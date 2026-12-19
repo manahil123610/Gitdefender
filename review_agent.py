@@ -1,97 +1,55 @@
-"""Review agent: the LLM reviews the diff and returns findings as JSON."""
-from __future__ import annotations
-
-import time
+"""Review agent: LLM reads the diff and reports problems; simple rules if the LLM is unavailable."""
+import re
 
 import llm
-from state import Finding, GitState, TraceEvent
+from agent_base import traced
+from state import Finding
 
-MAX_DIFF_CHARS = 20000
+RULES = [
+    (re.compile(r"\bdebug\s*=\s*True\b"), "Debug mode enabled", "medium"),
+    (re.compile(r"^\s*except\s*:\s*$"), "Bare except hides errors", "low"),
+    (re.compile(r"\b(eval|exec)\s*\("), "Use of eval/exec on dynamic input", "high"),
+    (re.compile(r"verify\s*=\s*False"), "TLS certificate verification disabled", "high"),
+    (re.compile(r"\b(TODO|FIXME|HACK)\b"), "Unfinished code marker", "low"),
+]
 
-SYSTEM = (
-    "You are the review agent in a static pull request risk analysis tool. "
-    "Review only the added lines in the diff for defects and risks: injection, hardcoded secrets, "
-    "authentication or authorization flaws, unsafe deserialization, path traversal, missing input "
-    "validation, and clear logic errors. Do not report style issues. "
-    "Return JSON only, no prose, in this exact shape: "
-    '{"findings": [{"file": "path/from/diff", "line": 42, "severity": "high|medium|low", '
-    '"message": "one plain sentence describing the problem", "confidence": 0.0}]} '
-    "line must be a line number in the new file shown in the diff. confidence is between 0 and 1. "
-    'If there are no issues return {"findings": []}.'
-)
+PROMPT = """You are reviewing a pull request diff. Report real problems INTRODUCED by the added lines:
+bugs, security issues, unsafe patterns, missing error handling. Ignore style.
+Return ONLY a JSON array of objects: {{"file": str, "line": int, "issue": str, "severity": "high"|"medium"|"low", "confidence": number between 0 and 1}}.
+"line" is the line number in the new file. Return [] if there is nothing.
 
-
-def _as_state(state: GitState | dict) -> GitState:
-    return state if isinstance(state, GitState) else GitState.model_validate(state)
-
-
-def _normalize_severity(value: object) -> str:
-    text = str(value or "").strip().lower()
-    return text if text in {"high", "medium", "low"} else "medium"
+DIFF:
+{diff}"""
 
 
-def _confidence(value: object, default: float = 0.5) -> float:
+def _rules(state):
+    out = []
+    for f, lines in state.diff_lines.items():
+        for l in lines:
+            if l["t"] != "+":
+                continue
+            for rx, issue, sev in RULES:
+                if rx.search(l["x"]):
+                    out.append(Finding(agent="Review agent", file=f, line=l["n"], issue=issue,
+                                       severity=sev, confidence=0.5))
+    return out
+
+
+@traced("Review agent", "llm")
+def run(state):
     try:
-        return round(max(0.0, min(1.0, float(value))), 2)
-    except (TypeError, ValueError):
-        return default
-
-
-def _to_findings(payload: object) -> list[Finding]:
-    items = payload.get("findings") if isinstance(payload, dict) else payload
-    if not isinstance(items, list):
-        raise llm.LLMError("review response has no findings list")
-    findings: list[Finding] = []
-    for item in items[:30]:
-        if not isinstance(item, dict):
-            continue
-        file_name = str(item.get("file") or "").strip().lstrip("./")
-        message = str(item.get("message") or "").strip()
-        if not file_name or not message:
-            continue
-        try:
-            line = max(0, int(item.get("line") or 0))
-        except (TypeError, ValueError):
-            line = 0
-        findings.append(
-            Finding(
-                agent="review",
-                file=file_name,
-                line=line,
-                severity=_normalize_severity(item.get("severity")),
-                message=message,
-                confidence=_confidence(item.get("confidence")),
-                source="llm",
-            )
-        )
-    return findings
-
-
-def review_node(state: GitState | dict) -> dict:
-    state = _as_state(state)
-    started = time.perf_counter()
-    diff_text = state.diff_text or ""
-    if not diff_text.strip():
-        event = TraceEvent(agent="review", tool="llm", duration=round(time.perf_counter() - started, 3),
-                           summary="skipped: no diff text")
-        return {"review_findings": [], "review_event": event}
-
-    excerpt = diff_text[:MAX_DIFF_CHARS]
-    if len(diff_text) > MAX_DIFF_CHARS:
-        excerpt += f"\n[diff truncated: {len(diff_text) - MAX_DIFF_CHARS} characters omitted]"
-    prompt = f"Review this pull request diff.\n\n{excerpt}"
-    try:
-        payload = llm.chat_json(prompt, system=SYSTEM)
-        new_findings = _to_findings(payload)
-        summary = f"{len(new_findings)} finding(s) from diff review"
-        tool = "llm"
-    except Exception as exc:
-        new_findings = []
-        tool = "llm-fallback"
-        summary = f"LLM unavailable ({str(exc)[:140]}); review skipped, no findings added"
-    duration = round(time.perf_counter() - started, 3)
-    event = TraceEvent(agent="review", tool=tool, duration=duration, summary=summary)
-    return {
-        "review_findings": new_findings,
-        "review_event": event,
-    }
+        data = llm.extract_json(llm.ask(PROMPT.format(diff=state.diff[:12000])))
+        findings = []
+        for d in data if isinstance(data, list) else []:
+            if d.get("file") not in state.files:
+                continue
+            sev = str(d.get("severity", "low")).lower()
+            findings.append(Finding(
+                agent="Review agent", file=d["file"], line=int(d.get("line") or 0),
+                issue=str(d.get("issue", ""))[:300], severity=sev if sev in ("high", "medium", "low") else "low",
+                confidence=max(0.0, min(1.0, float(d.get("confidence", 0.6))))))
+        return {"findings": findings}, f"{len(findings)} findings from the model"
+    except (llm.LLMUnavailable, ValueError, TypeError) as e:
+        findings = _rules(state)
+        return ({"findings": findings, "warnings": [f"Language model unavailable ({str(e)[:80]}): review used static rules only."]},
+                f"{len(findings)} findings from static rules (model unavailable)", "degraded")

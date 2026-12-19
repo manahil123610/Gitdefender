@@ -9,11 +9,7 @@ __pycache__/
 *.pyc
 *.pyo
 .pytest_cache/
+.vercel/
 .vscode/
 opencode.json
-eval_data/
-results.md
-DONE.md
-FRONTEND_DONE.md
-NOTES.md
 AGENTS.md

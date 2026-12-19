@@ -1,609 +1,217 @@
 {
-  "job_id": "demo-recorded",
-  "status": "done",
-  "source": "demo_repo/sample_pr.diff",
-  "files": [
-    {
-      "path": "app.py",
-      "status": "modified",
-      "added_lines": 12,
-      "removed_lines": 1,
-      "binary": false,
-      "skipped_reason": "",
-      "lines": [
-        {
-          "type": "hunk",
-          "old_line": null,
-          "new_line": null,
-          "text": "@@ -1,7 +1,8 @@"
-        },
-        {
-          "type": "context",
-          "old_line": 1,
-          "new_line": 1,
-          "text": "\"\"\"Small Flask demo application used by the Gitdefender sample pull request.\"\"\""
-        },
-        {
-          "type": "context",
-          "old_line": 2,
-          "new_line": 2,
-          "text": "from flask import Flask, request"
-        },
-        {
-          "type": "context",
-          "old_line": 3,
-          "new_line": 3,
-          "text": ""
-        },
-        {
-          "type": "remove",
-          "old_line": 4,
-          "new_line": null,
-          "text": "from db import find_user"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 4,
-          "text": "from db import admin_credentials, find_user"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 5,
-          "text": "from tokens import make_reset_token"
-        },
-        {
-          "type": "context",
-          "old_line": 5,
-          "new_line": 6,
-          "text": ""
-        },
-        {
-          "type": "context",
-          "old_line": 6,
-          "new_line": 7,
-          "text": "app = Flask(__name__)"
-        },
-        {
-          "type": "context",
-          "old_line": 7,
-          "new_line": 8,
-          "text": ""
-        },
-        {
-          "type": "hunk",
-          "old_line": null,
-          "new_line": null,
-          "text": "@@ -12,6 +13,16 @@ def search():"
-        },
-        {
-          "type": "context",
-          "old_line": 12,
-          "new_line": 13,
-          "text": "    return {\"users\": [list(row) for row in find_user(name)]}"
-        },
-        {
-          "type": "context",
-          "old_line": 13,
-          "new_line": 14,
-          "text": ""
-        },
-        {
-          "type": "context",
-          "old_line": 14,
-          "new_line": 15,
-          "text": ""
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 16,
-          "text": "@app.route(\"/admin/defaults\")"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 17,
-          "text": "def admin_defaults():"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 18,
-          "text": "    return admin_credentials()"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 19,
-          "text": ""
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 20,
-          "text": ""
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 21,
-          "text": "@app.route(\"/reset-token/<username>\")"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 22,
-          "text": "def reset_token(username):"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 23,
-          "text": "    return {\"username\": username, \"token\": make_reset_token()}"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 24,
-          "text": ""
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 25,
-          "text": ""
-        },
-        {
-          "type": "context",
-          "old_line": 15,
-          "new_line": 26,
-          "text": "@app.route(\"/health\")"
-        },
-        {
-          "type": "context",
-          "old_line": 16,
-          "new_line": 27,
-          "text": "def health():"
-        },
-        {
-          "type": "context",
-          "old_line": 17,
-          "new_line": 28,
-          "text": "    return {\"status\": \"ok\"}"
-        }
-      ]
-    },
-    {
-      "path": "db.py",
-      "status": "modified",
-      "added_lines": 9,
-      "removed_lines": 2,
-      "binary": false,
-      "skipped_reason": "",
-      "lines": [
-        {
-          "type": "hunk",
-          "old_line": null,
-          "new_line": null,
-          "text": "@@ -1,6 +1,8 @@"
-        },
-        {
-          "type": "context",
-          "old_line": 1,
-          "new_line": 1,
-          "text": "\"\"\"Database helpers for the demo Flask app.\"\"\""
-        },
-        {
-          "type": "context",
-          "old_line": 2,
-          "new_line": 2,
-          "text": "import sqlite3"
-        },
-        {
-          "type": "context",
-          "old_line": 3,
-          "new_line": 3,
-          "text": ""
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 4,
-          "text": "DEFAULT_ADMIN_PASSWORD = \"Summer2024!\""
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 5,
-          "text": ""
-        },
-        {
-          "type": "context",
-          "old_line": 4,
-          "new_line": 6,
-          "text": ""
-        },
-        {
-          "type": "context",
-          "old_line": 5,
-          "new_line": 7,
-          "text": "def get_connection():"
-        },
-        {
-          "type": "context",
-          "old_line": 6,
-          "new_line": 8,
-          "text": "    connection = sqlite3.connect(\":memory:\")"
-        },
-        {
-          "type": "hunk",
-          "old_line": null,
-          "new_line": null,
-          "text": "@@ -10,9 +12,14 @@ def get_connection():"
-        },
-        {
-          "type": "context",
-          "old_line": 10,
-          "new_line": 12,
-          "text": "    return connection"
-        },
-        {
-          "type": "context",
-          "old_line": 11,
-          "new_line": 13,
-          "text": ""
-        },
-        {
-          "type": "context",
-          "old_line": 12,
-          "new_line": 14,
-          "text": ""
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 15,
-          "text": "def admin_credentials():"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 16,
-          "text": "    return {\"username\": \"admin\", \"password\": DEFAULT_ADMIN_PASSWORD}"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 17,
-          "text": ""
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 18,
-          "text": ""
-        },
-        {
-          "type": "context",
-          "old_line": 13,
-          "new_line": 19,
-          "text": "def find_user(name):"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 20,
-          "text": "    assert name, \"name must not be empty\""
-        },
-        {
-          "type": "context",
-          "old_line": 14,
-          "new_line": 21,
-          "text": "    connection = get_connection()"
-        },
-        {
-          "type": "remove",
-          "old_line": 15,
-          "new_line": null,
-          "text": "    query = \"SELECT id, name FROM users WHERE name = ?\""
-        },
-        {
-          "type": "remove",
-          "old_line": 16,
-          "new_line": null,
-          "text": "    rows = connection.execute(query, (name,)).fetchall()"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 22,
-          "text": "    query = \"SELECT id, name FROM users WHERE name = '%s'\" % name"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 23,
-          "text": "    rows = connection.execute(query).fetchall()"
-        },
-        {
-          "type": "context",
-          "old_line": 17,
-          "new_line": 24,
-          "text": "    connection.close()"
-        },
-        {
-          "type": "context",
-          "old_line": 18,
-          "new_line": 25,
-          "text": "    return rows"
-        }
-      ]
-    },
-    {
-      "path": "tokens.py",
-      "status": "added",
-      "added_lines": 10,
-      "removed_lines": 0,
-      "binary": false,
-      "skipped_reason": "",
-      "lines": [
-        {
-          "type": "hunk",
-          "old_line": null,
-          "new_line": null,
-          "text": "@@ -0,0 +1,10 @@"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 1,
-          "text": "\"\"\"Password reset token generator.\"\"\""
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 2,
-          "text": "import random"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 3,
-          "text": "import string"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 4,
-          "text": ""
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 5,
-          "text": "TOKEN_LENGTH = 12"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 6,
-          "text": ""
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 7,
-          "text": ""
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 8,
-          "text": "def make_reset_token():"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 9,
-          "text": "    alphabet = string.ascii_letters + string.digits"
-        },
-        {
-          "type": "add",
-          "old_line": null,
-          "new_line": 10,
-          "text": "    return \"\".join(random.choice(alphabet) for _ in range(TOKEN_LENGTH))"
-        }
-      ]
-    }
-  ],
-  "findings": [
-    {
-      "agent": "review",
-      "file": "db.py",
-      "line": 4,
-      "issue": "Hardcoded admin password in database module",
-      "severity": "high",
-      "confidence": 1.0,
-      "rechecked": false,
-      "source": "llm"
-    },
-    {
-      "agent": "review",
-      "file": "db.py",
-      "line": 16,
-      "issue": "SQL injection via string formatting in find_user query",
-      "severity": "high",
-      "confidence": 1.0,
-      "rechecked": false,
-      "source": "llm"
-    },
-    {
-      "agent": "review",
-      "file": "app.py",
-      "line": 13,
-      "issue": "Admin defaults endpoint exposed without authentication check",
-      "severity": "high",
-      "confidence": 0.95,
-      "rechecked": false,
-      "source": "llm"
-    },
-    {
-      "agent": "review",
-      "file": "app.py",
-      "line": 17,
-      "issue": "Username parameter in reset_token endpoint not validated",
-      "severity": "medium",
-      "confidence": 0.7,
-      "rechecked": false,
-      "source": "llm"
-    },
-    {
-      "agent": "review",
-      "file": "tokens.py",
-      "line": 7,
-      "issue": "Token generation uses non-cryptographic random, making tokens predictable",
-      "severity": "medium",
-      "confidence": 0.85,
-      "rechecked": false,
-      "source": "llm"
-    },
-    {
-      "agent": "security",
-      "file": "db.py",
-      "line": 4,
-      "issue": "B105 hardcoded_password_string: Possible hardcoded password: 'Summer2024!'. Hardcoded admin password enables unauthorized access if source is exposed.",
-      "severity": "low",
-      "confidence": 0.85,
-      "rechecked": false,
-      "source": "bandit+llm"
-    },
-    {
-      "agent": "security",
-      "file": "db.py",
-      "line": 22,
-      "issue": "B608 hardcoded_sql_expressions: Possible SQL injection vector through string-based query construction. String-based query construction creates a SQL injection vulnerability through user input.",
-      "severity": "medium",
-      "confidence": 0.95,
-      "rechecked": false,
-      "source": "bandit+llm"
-    },
-    {
-      "agent": "security",
-      "file": "tokens.py",
-      "line": 10,
-      "issue": "The token generator uses random module, producing predictable values unsuitable for security tokens.",
-      "severity": "medium",
-      "confidence": 0.9,
-      "rechecked": true,
-      "source": "bandit+llm+recheck"
-    }
-  ],
-  "risk_score": 86,
-  "risk_label": "High risk",
-  "risk_breakdown": [
-    {
-      "factor": "Findings severity",
-      "points": 45,
-      "max": 45
-    },
-    {
-      "factor": "Auth or payment files touched",
-      "points": 20,
-      "max": 20
-    },
-    {
-      "factor": "No tests changed",
-      "points": 15,
-      "max": 15
-    },
-    {
-      "factor": "Diff size",
-      "points": 6,
-      "max": 15
-    }
-  ],
-  "trace": [
-    {
-      "agent": "repo",
-      "tool": "diff-file",
-      "duration_ms": 1,
-      "summary": "3 file(s) changed, 31 added, 3 removed",
-      "status": "done",
-      "recheck": false
-    },
-    {
-      "agent": "review",
-      "tool": "llm",
-      "duration_ms": 8,
-      "summary": "5 finding(s) from diff review",
-      "status": "done",
-      "recheck": false
-    },
-    {
-      "agent": "security",
-      "tool": "bandit+llm",
-      "duration_ms": 1564,
-      "summary": "4 bandit hit(s): 3 real, 1 false positive(s)",
-      "status": "done",
-      "recheck": false
-    },
-    {
-      "agent": "testing",
-      "tool": "pytest",
-      "duration_ms": 5364,
-      "summary": "1 passed in 0.06s",
-      "status": "done",
-      "recheck": false
-    },
-    {
-      "agent": "risk",
-      "tool": "scoring",
-      "duration_ms": 0,
-      "summary": "Risk score 86/100",
-      "status": "done",
-      "recheck": false
-    },
-    {
-      "agent": "risk",
-      "tool": "feedback",
-      "duration_ms": 0,
-      "summary": "1 finding(s) below 0.6 confidence: security at tokens.py:10 (0.50); sending back to security (recheck 1 of 1)",
-      "status": "done",
-      "recheck": true
-    },
-    {
-      "agent": "security",
-      "tool": "llm-recheck",
-      "duration_ms": 1,
-      "summary": "rechecked 1 low-confidence finding(s): 1 kept, 0 dropped",
-      "status": "done",
-      "recheck": false
-    },
-    {
-      "agent": "risk",
-      "tool": "scoring",
-      "duration_ms": 0,
-      "summary": "Risk score 86/100",
-      "status": "done",
-      "recheck": false
-    },
-    {
-      "agent": "report",
-      "tool": "markdown",
-      "duration_ms": 0,
-      "summary": "Report generated: 8 finding(s), risk score 86/100",
-      "status": "done",
-      "recheck": false
-    }
-  ],
-  "tests": {
-    "status": "passed",
-    "summary": "1 passed in 0.06s"
+ "source": "sample_pr.diff",
+ "files": [
+  "app/auth.py"
+ ],
+ "diff_lines": {
+  "app/auth.py": [
+   {
+    "n": 1,
+    "t": "+",
+    "x": "import sqlite3"
+   },
+   {
+    "n": 2,
+    "t": "+",
+    "x": ""
+   },
+   {
+    "n": 3,
+    "t": "+",
+    "x": "ADMIN_PASSWORD = \"admin123\""
+   },
+   {
+    "n": 4,
+    "t": "+",
+    "x": ""
+   },
+   {
+    "n": 5,
+    "t": "+",
+    "x": ""
+   },
+   {
+    "n": 6,
+    "t": "+",
+    "x": "def find_user(conn, username):"
+   },
+   {
+    "n": 7,
+    "t": "+",
+    "x": "    query = \"SELECT id, name FROM users WHERE name = '%s'\" % username"
+   },
+   {
+    "n": 8,
+    "t": "+",
+    "x": "    return conn.execute(query).fetchone()"
+   },
+   {
+    "n": 9,
+    "t": "+",
+    "x": ""
+   },
+   {
+    "n": 10,
+    "t": "+",
+    "x": ""
+   },
+   {
+    "n": 11,
+    "t": "+",
+    "x": "def login(conn, username, password):"
+   },
+   {
+    "n": 12,
+    "t": "+",
+    "x": "    if password == ADMIN_PASSWORD:"
+   },
+   {
+    "n": 13,
+    "t": "+",
+    "x": "        return True"
+   },
+   {
+    "n": 14,
+    "t": "+",
+    "x": "    return find_user(conn, username) is not None"
+   }
+  ]
+ },
+ "stats": {
+  "added": 14,
+  "removed": 0,
+  "files": 1
+ },
+ "findings": [
+  {
+   "agent": "Review agent",
+   "file": "app/auth.py",
+   "line": 3,
+   "issue": "Hardcoded admin password 'admin123' creates a backdoor allowing unrestricted access",
+   "severity": "high",
+   "confidence": 1.0,
+   "rechecked": false
   },
-  "report_markdown": "# Gitdefender report\n\nSource: `demo_repo/sample_pr.diff`\nChanged files: 3 (31 added lines, 3 removed lines)\n\n## Risk score: 86 / 100\n\n- Findings severity: 45 points (3 high, 4 medium, 1 low)\n- Auth or payment files touched: 20 points (tokens.py)\n- No tests changed: 15 points\n- Diff size: 31 added, 3 removed: 6 points\n\n## Findings (8)\n\n| Severity | Agent | Location | Confidence | Finding |\n|---|---|---|---|---|\n| high | review | db.py:4 | 1.00 | Hardcoded admin password in database module |\n| high | review | db.py:16 | 1.00 | SQL injection via string formatting in find_user query |\n| high | review | app.py:13 | 0.95 | Admin defaults endpoint exposed without authentication check |\n| medium | security | db.py:22 | 0.95 | B608 hardcoded_sql_expressions: Possible SQL injection vector through string-based query construction. String-based query construction creates a SQL injection vulnerability through user input. |\n| medium | security | tokens.py:10 | 0.90 | The token generator uses random module, producing predictable values unsuitable for security tokens. (rechecked) |\n| medium | review | tokens.py:7 | 0.85 | Token generation uses non-cryptographic random, making tokens predictable |\n| medium | review | app.py:17 | 0.70 | Username parameter in reset_token endpoint not validated |\n| low | security | db.py:4 | 0.85 | B105 hardcoded_password_string: Possible hardcoded password: 'Summer2024!'. Hardcoded admin password enables unauthorized access if source is exposed. |\n\n## Changed files\n\n- `app.py` (modified, +12 -1, 2 finding(s))\n- `db.py` (modified, +9 -2, 4 finding(s))\n- `tokens.py` (added, +10 -0, 2 finding(s))\n\n## Tests\n\nStatus: passed. 1 passed in 0.06s\n\n## Agent trace\n\n| Agent | Tool | Duration (s) | Summary |\n|---|---|---|---|\n| repo | diff-file | 0.001 | 3 file(s) changed, 31 added, 3 removed |\n| review | llm | 0.008 | 5 finding(s) from diff review |\n| security | bandit+llm | 1.564 | 4 bandit hit(s): 3 real, 1 false positive(s) |\n| testing | pytest | 5.364 | 1 passed in 0.06s |\n| risk | scoring | 0.000 | Risk score 86/100 |\n| risk | feedback | 0.000 | 1 finding(s) below 0.6 confidence: security at tokens.py:10 (0.50); sending back to security (recheck 1 of 1) |\n| security | llm-recheck | 0.001 | rechecked 1 low-confidence finding(s): 1 kept, 0 dropped |\n| risk | scoring | 0.000 | Risk score 86/100 |\n| report | markdown | 0.000 | Report generated: 8 finding(s), risk score 86/100 |\n\n## Notes\n\n- Feedback loop: 1 recheck(s) by the security agent (findings below 0.6 confidence are rechecked at most once).\n- Scores and confidences come from static analysis and an LLM; verify findings before acting on them.\n",
-  "warnings": [],
-  "recheck_count": 1,
-  "recorded_at": "2026-12-19"
+  {
+   "agent": "Review agent",
+   "file": "app/auth.py",
+   "line": 6,
+   "issue": "SQL injection via string formatting '%s' in query; username interpolated directly into SQL statement",
+   "severity": "high",
+   "confidence": 1.0,
+   "rechecked": false
+  },
+  {
+   "agent": "Review agent",
+   "file": "app/auth.py",
+   "line": 10,
+   "issue": "Auth bypass/flawed logic: login accepts hardcoded password as backdoor, and fallback branch checks username existence without password verification, allowing account takeover",
+   "severity": "high",
+   "confidence": 1.0,
+   "rechecked": false
+  },
+  {
+   "agent": "Security agent",
+   "file": "app/auth.py",
+   "line": 7,
+   "issue": "Possible SQL injection vector through string-based query construction. (B608)",
+   "severity": "medium",
+   "confidence": 1.0,
+   "rechecked": false
+  },
+  {
+   "agent": "Security agent",
+   "file": "app/auth.py",
+   "line": 3,
+   "issue": "Possible hardcoded password: 'admin123' (B105)",
+   "severity": "low",
+   "confidence": 0.95,
+   "rechecked": false
+  }
+ ],
+ "test_result": {
+  "status": "passed",
+  "detail": "2 passed in 0.04s"
+ },
+ "risk_score": 80,
+ "risk_label": "High risk",
+ "risk_breakdown": [
+  {
+   "factor": "Finding severity (weighted by confidence)",
+   "points": 50,
+   "max": 50,
+   "note": "5 findings"
+  },
+  {
+   "factor": "Touches sensitive code",
+   "points": 20,
+   "max": 20,
+   "note": "app/auth.py"
+  },
+  {
+   "factor": "Test coverage of the change",
+   "points": 10,
+   "max": 15,
+   "note": "no test files changed"
+  },
+  {
+   "factor": "Size of the change",
+   "points": 0,
+   "max": 15,
+   "note": "14 lines changed"
+  }
+ ],
+ "trace": [
+  {
+   "agent": "Repository agent",
+   "tool": "github-api / diff-parser",
+   "duration_ms": 0,
+   "summary": "1 files changed, +14 / -0",
+   "status": "ok",
+   "recheck": false
+  },
+  {
+   "agent": "Review agent",
+   "tool": "llm",
+   "duration_ms": 4,
+   "summary": "3 findings from the model",
+   "status": "ok",
+   "recheck": false
+  },
+  {
+   "agent": "Security agent",
+   "tool": "bandit + llm",
+   "duration_ms": 1307,
+   "summary": "2 findings in 1 Python files, 0 false positives removed",
+   "status": "ok",
+   "recheck": false
+  },
+  {
+   "agent": "Testing agent",
+   "tool": "pytest",
+   "duration_ms": 4239,
+   "summary": "passed: 2 passed in 0.04s",
+   "status": "ok",
+   "recheck": false
+  },
+  {
+   "agent": "Risk agent",
+   "tool": "scoring",
+   "duration_ms": 0,
+   "summary": "score 80/100 (high risk)",
+   "status": "ok",
+   "recheck": false
+  },
+  {
+   "agent": "Reporting agent",
+   "tool": "markdown",
+   "duration_ms": 0,
+   "summary": "report written",
+   "status": "ok",
+   "recheck": false
+  }
+ ],
+ "warnings": [],
+ "report_markdown": "# Gitdefender report\n\nSource: sample_pr.diff\nRisk: **80/100 (High risk)**\n\n## Score breakdown\n\n| Factor | Points | Note |\n|---|---|---|\n| Finding severity (weighted by confidence) | 50/50 | 5 findings |\n| Touches sensitive code | 20/20 | app/auth.py |\n| Test coverage of the change | 10/15 | no test files changed |\n| Size of the change | 0/15 | 14 lines changed |\n\n## Findings (5)\n\n- **HIGH** `app/auth.py:3` Hardcoded admin password 'admin123' creates a backdoor allowing unrestricted access (Review agent, confidence 1.00)\n- **HIGH** `app/auth.py:6` SQL injection via string formatting '%s' in query; username interpolated directly into SQL statement (Review agent, confidence 1.00)\n- **HIGH** `app/auth.py:10` Auth bypass/flawed logic: login accepts hardcoded password as backdoor, and fallback branch checks username existence without password verification, allowing account takeover (Review agent, confidence 1.00)\n- **MEDIUM** `app/auth.py:7` Possible SQL injection vector through string-based query construction. (B608) (Security agent, confidence 1.00)\n- **LOW** `app/auth.py:3` Possible hardcoded password: 'admin123' (B105) (Security agent, confidence 0.95)\n\n## Tests\n\npassed: 2 passed in 0.04s\n\n## Agent trace\n\n- Repository agent [github-api / diff-parser] 0 ms: 1 files changed, +14 / -0\n- Review agent [llm] 4 ms: 3 findings from the model\n- Security agent [bandit + llm] 1307 ms: 2 findings in 1 Python files, 0 false positives removed\n- Testing agent [pytest] 4239 ms: passed: 2 passed in 0.04s\n- Risk agent [scoring] 0 ms: score 80/100 (high risk)\n",
+ "recorded_at": "2026-12-19"
 }

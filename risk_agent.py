@@ -1,128 +1,38 @@
-"""Risk agent: score 0 to 100 with a breakdown; routes low-confidence findings back to security."""
-from __future__ import annotations
-
+"""Risk agent: transparent 0-100 score from four factors, and the decision to send findings back for a re-check."""
 import re
-import time
 
-from state import GitState, RiskBreakdown, TraceEvent
+from agent_base import traced
+from state import dedupe
 
-SEVERITY_POINTS = {"high": 30, "medium": 12, "low": 4}
-SEVERITY_CAP = 45
-SENSITIVE_POINTS = 20
-NO_TESTS_POINTS = 15
-SENSITIVE_RE = re.compile(
-    r"auth|login|logout|session|oauth|password|passwd|secret|token|credential|payment|billing|charge|checkout|invoice|wallet",
-    re.IGNORECASE,
-)
-TEST_PATH_RE = re.compile(
-    r"(^|/)(tests?|spec|specs)(/|$)|(^|/)test_[^/]*$|_test\.[^/]+$|\.(test|spec)\.[^/]+$",
-    re.IGNORECASE,
-)
-RECHECK_CONFIDENCE = 0.6
-MAX_RECHECKS = 1
+WEIGHT = {"high": 25, "medium": 12, "low": 4}
+SENSITIVE = re.compile(r"(auth|login|password|passwd|payment|billing|secret|crypto|session|token|permission)", re.I)
+TEST_PATH = re.compile(r"(^|/)(tests?|__tests__)/|(^|/)test_[^/]*|_test\.[a-z]+$")
 
 
-def _as_state(state: GitState | dict) -> GitState:
-    return state if isinstance(state, GitState) else GitState.model_validate(state)
-
-
-def diff_size_points(total_lines: int) -> int:
-    if total_lines <= 0:
-        return 0
-    if total_lines <= 20:
-        return 3
-    if total_lines <= 100:
-        return 6
-    if total_lines <= 300:
-        return 10
-    return 15
-
-
-def compute_breakdown(state: GitState) -> RiskBreakdown:
-    details: list[str] = []
-
-    counts = {"high": 0, "medium": 0, "low": 0}
-    for finding in state.findings:
-        counts[finding.severity if finding.severity in counts else "medium"] += 1
-    raw_severity = sum(SEVERITY_POINTS[key] * counts[key] for key in counts)
-    severity_points = min(SEVERITY_CAP, raw_severity)
-    if state.findings:
-        parts = ", ".join(f"{counts[key]} {key}" for key in ("high", "medium", "low") if counts[key])
-        details.append(f"Findings severity: {severity_points} points ({parts})")
-    else:
-        details.append("Findings severity: 0 points (no findings)")
-
-    matched_files = sorted({c.path for c in state.changed_files if not c.binary and SENSITIVE_RE.search(c.path)})
-    sensitive_points = SENSITIVE_POINTS if matched_files else 0
-    if matched_files:
-        details.append(f"Auth or payment files touched: {sensitive_points} points ({', '.join(matched_files)})")
-    else:
-        details.append("Auth or payment files touched: 0 points (none)")
-
-    test_files = sorted({c.path for c in state.changed_files if not c.binary and TEST_PATH_RE.search(c.path)})
-    no_tests_points = 0 if test_files else NO_TESTS_POINTS
-    if test_files:
-        details.append(f"No tests changed: 0 points (tests changed: {', '.join(test_files)})")
-    else:
-        details.append(f"No tests changed: {no_tests_points} points")
-
-    added = sum(c.added_lines for c in state.changed_files)
-    removed = sum(c.removed_lines for c in state.changed_files)
-    size_points = diff_size_points(added + removed)
-    details.append(f"Diff size: {added} added, {removed} removed: {size_points} points")
-
-    total = min(100, severity_points + sensitive_points + no_tests_points + size_points)
-    return RiskBreakdown(
-        total=total,
-        severity_points=severity_points,
-        sensitive_files_points=sensitive_points,
-        no_tests_points=no_tests_points,
-        diff_size_points=size_points,
-        details=details,
-    )
-
-
-def _location(finding) -> str:
-    return f"{finding.file}:{finding.line}" if finding.line else finding.file
-
-
-def risk_node(state: GitState | dict) -> dict:
-    state = _as_state(state)
-    started = time.perf_counter()
-    breakdown = compute_breakdown(state)
-    duration = round(time.perf_counter() - started, 3)
-    score_event = TraceEvent(
-        agent="risk",
-        tool="scoring",
-        duration=duration,
-        summary=f"Risk score {breakdown.total}/100",
-    )
-    events = [score_event]
-
-    low = [f for f in state.findings if f.confidence < RECHECK_CONFIDENCE]
-    recheck_count = state.recheck_count
-    if low and state.recheck_count < MAX_RECHECKS:
-        recheck_count = state.recheck_count + 1
-        next_step = "security"
-        where = ", ".join(f"{f.agent} at {_location(f)} ({f.confidence:.2f})" for f in low)
-        summary = (
-            f"{len(low)} finding(s) below {RECHECK_CONFIDENCE} confidence: {where}; "
-            f"sending back to security (recheck {recheck_count} of {MAX_RECHECKS})"
-        )
-        events.append(TraceEvent(agent="risk", tool="feedback", duration=duration, summary=summary))
-    else:
-        next_step = "report"
-        if low:
-            summary = (
-                f"{len(low)} finding(s) still below {RECHECK_CONFIDENCE} confidence after "
-                f"{state.recheck_count} recheck(s); continuing to report"
-            )
-            events.append(TraceEvent(agent="risk", tool="feedback", duration=duration, summary=summary))
-
-    return {
-        "risk_score": breakdown.total,
-        "risk_breakdown": breakdown,
-        "recheck_count": recheck_count,
-        "next_step": next_step,
-        "trace": state.trace + events,
-    }
+@traced("Risk agent", "scoring")
+def run(state):
+    findings = dedupe(state.findings)
+    sev = min(50, round(sum(WEIGHT.get(f.severity, 0) * f.confidence for f in findings)))
+    sensitive_files = [f for f in state.files if SENSITIVE.search(f)]
+    sensitive_code = any(SENSITIVE.search(l["x"]) for ls in state.diff_lines.values() for l in ls if l["t"] == "+")
+    sens = 20 if sensitive_files else (10 if sensitive_code else 0)
+    tests_changed = any(TEST_PATH.search(f) for f in state.files)
+    tests = (0 if tests_changed else 10) + (5 if state.test_result.get("status") == "failed" else 0)
+    churn = state.stats.get("added", 0) + state.stats.get("removed", 0)
+    size = 15 if churn > 400 else 8 if churn > 150 else 3 if churn > 50 else 0
+    breakdown = [
+        {"factor": "Finding severity (weighted by confidence)", "points": sev, "max": 50,
+         "note": f"{len(findings)} findings"},
+        {"factor": "Touches sensitive code", "points": sens, "max": 20,
+         "note": ", ".join(sensitive_files[:3]) or ("sensitive terms in added lines" if sensitive_code else "none")},
+        {"factor": "Test coverage of the change", "points": tests, "max": 15,
+         "note": "no test files changed" if not tests_changed else "tests changed"},
+        {"factor": "Size of the change", "points": size, "max": 15, "note": f"{churn} lines changed"},
+    ]
+    score = min(100, sum(b["points"] for b in breakdown))
+    label = "Low risk" if score < 30 else "Medium risk" if score < 60 else "High risk"
+    low = [f for f in findings if f.confidence < 0.6 and not f.rechecked]
+    needs = bool(low) and state.recheck_count < 1
+    update = {"risk_score": score, "risk_label": label, "risk_breakdown": breakdown,
+              "needs_recheck": needs, "recheck_count": state.recheck_count + (1 if needs else 0)}
+    return update, f"score {score}/100 ({label.lower()})" + ("; sending low-confidence findings back to Security" if needs else "")

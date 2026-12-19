@@ -6,7 +6,7 @@ ENV HOME=/home/user \
     TMPDIR=/tmp \
     TEMP=/tmp \
     TMP=/tmp \
-    GITDEFENDER_CACHE_DIR=/tmp/gitdefender-cache
+    CACHE_DIR=/tmp/gitdefender-cache
 
 RUN groupadd --gid 1000 user \
     && useradd --uid 1000 --gid 1000 --create-home --home-dir /home/user --shell /bin/bash user \

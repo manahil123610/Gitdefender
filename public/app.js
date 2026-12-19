@@ -27,11 +27,19 @@
   var SEVERITY_RANK = { high: 0, medium: 1, low: 2 };
   var AGENT_NAMES = {
     repo: "Repo agent",
+    "repo agent": "Repo agent",
+    "repository agent": "Repository agent",
     review: "Review agent",
+    "review agent": "Review agent",
     security: "Security agent",
+    "security agent": "Security agent",
     testing: "Testing agent",
+    "testing agent": "Testing agent",
     risk: "Risk agent",
-    report: "Report agent"
+    "risk agent": "Risk agent",
+    report: "Report agent",
+    "report agent": "Report agent",
+    "reporting agent": "Reporting agent"
   };
   var RECHECK_LABEL = "re-check 1: low-confidence finding returned to Security agent";
 
@@ -56,10 +64,11 @@
   }
 
   function agentName(agent) {
-    var key = String(agent || "").toLowerCase();
+    var raw = String(agent || "").trim();
+    var key = raw.toLowerCase();
     if (AGENT_NAMES[key]) return AGENT_NAMES[key];
     if (!key) return "Agent";
-    return key.charAt(0).toUpperCase() + key.slice(1) + " agent";
+    return raw;
   }
 
   function formatMs(value) {
@@ -293,30 +302,74 @@
 
   /* ---------- rendering ---------- */
 
-  function renderResult(result) {
-    state.result = result;
-    renderRisk(result);
-    renderTrace(result.trace || []);
-
-    var diffEntries = Array.isArray(result.diff_lines) ? result.diff_lines : [];
-    var diffByPath = {};
-    diffEntries.forEach(function (entry) {
-      if (entry && typeof entry === "object" && entry.path) diffByPath[entry.path] = entry;
-    });
-    var rawFiles = (Array.isArray(result.files) && result.files.length) ? result.files : diffEntries;
-    var files = rawFiles.map(function (file) {
-      if (!file || typeof file !== "object") file = {};
-      var match = diffByPath[file.path || ""] || {};
+  function normalizeLines(rawLines) {
+    return (Array.isArray(rawLines) ? rawLines : []).map(function (line) {
+      if (!line || typeof line !== "object") {
+        return { type: "context", old_line: null, new_line: null, text: "" };
+      }
+      if (line.type) return line;
+      var kind = line.t === "+" ? "add" : line.t === "-" ? "remove" : "context";
       return {
-        path: file.path || match.path || "",
-        status: file.status || match.status || "modified",
-        lines: file.lines || match.lines || [],
-        binary: !!(file.binary || match.binary),
-        skipped_reason: file.skipped_reason || match.skipped_reason || "",
-        findings: [],
-        inDiff: true
+        type: kind,
+        old_line: null,
+        new_line: line.n !== undefined && line.n !== null ? line.n : null,
+        text: line.x !== undefined && line.x !== null ? String(line.x) : ""
       };
     });
+  }
+
+  function normalizeFiles(result) {
+    var rawFiles = Array.isArray(result.files) ? result.files : [];
+    var diffLines = result.diff_lines;
+    var files = [];
+    if (rawFiles.some(function (file) { return typeof file === "string"; })) {
+      rawFiles.forEach(function (path) {
+        if (typeof path !== "string") return;
+        files.push({
+          path: path,
+          status: "modified",
+          lines: normalizeLines(diffLines && !Array.isArray(diffLines) ? diffLines[path] : []),
+          binary: false,
+          skipped_reason: "",
+          findings: [],
+          inDiff: true
+        });
+      });
+      if (diffLines && typeof diffLines === "object" && !Array.isArray(diffLines)) {
+        Object.keys(diffLines).forEach(function (path) {
+          if (files.some(function (file) { return file.path === path; })) return;
+          files.push({
+            path: path,
+            status: "modified",
+            lines: normalizeLines(diffLines[path]),
+            binary: false,
+            skipped_reason: "",
+            findings: [],
+            inDiff: true
+          });
+        });
+      }
+    } else {
+      var diffEntries = Array.isArray(diffLines) ? diffLines : [];
+      var diffByPath = {};
+      diffEntries.forEach(function (entry) {
+        if (entry && typeof entry === "object" && entry.path) diffByPath[entry.path] = entry;
+      });
+      var sourceFiles = rawFiles.length ? rawFiles : diffEntries;
+      files = sourceFiles.map(function (file) {
+        if (!file || typeof file !== "object") file = {};
+        var match = diffByPath[file.path || ""] || {};
+        return {
+          path: file.path || match.path || "",
+          status: file.status || match.status || "modified",
+          lines: normalizeLines(file.lines || match.lines || []),
+          binary: !!(file.binary || match.binary),
+          skipped_reason: file.skipped_reason || match.skipped_reason || "",
+          findings: [],
+          inDiff: true
+        };
+      });
+    }
     var byPath = {};
     files.forEach(function (file) { byPath[file.path] = file; });
     (result.findings || []).forEach(function (finding) {
@@ -338,6 +391,15 @@
         byPath[extra.path] = extra;
       }
     });
+    return files;
+  }
+
+  function renderResult(result) {
+    state.result = result;
+    renderRisk(result);
+    renderTrace(result.trace || []);
+
+    var files = normalizeFiles(result);
     state.files = files;
     renderFiles();
 

@@ -1,1 +1,5 @@
-{"functions": {"index.py": {"maxDuration": 300}}}
+{
+  "functions": {
+    "index.py": { "maxDuration": 300 }
+  }
+}

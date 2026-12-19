@@ -1,73 +1,47 @@
 """Shared state for the Gitdefender graph."""
-from __future__ import annotations
+import operator
+from typing import Annotated
 
 from pydantic import BaseModel, Field
 
-
-class FileChange(BaseModel):
-    path: str = ""
-    status: str = "modified"
-    added_lines: int = 0
-    removed_lines: int = 0
-    binary: bool = False
-    skipped_reason: str = ""
+SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2}
 
 
 class Finding(BaseModel):
-    agent: str = "review"
-    file: str = ""
-    line: int = 0
-    severity: str = "medium"
-    message: str = ""
-    confidence: float = 1.0
-    source: str = ""
-    rechecked: bool = False
-
-
-class TestResult(BaseModel):
-    status: str = "not_run"
-    returncode: int | None = None
-    summary: str = ""
-    output_tail: str = ""
-
-
-class TraceEvent(BaseModel):
     agent: str
-    tool: str
-    duration: float = 0.0
-    summary: str = ""
-
-
-class RiskBreakdown(BaseModel):
-    total: int = 0
-    severity_points: int = 0
-    sensitive_files_points: int = 0
-    no_tests_points: int = 0
-    diff_size_points: int = 0
-    details: list[str] = Field(default_factory=list)
+    file: str
+    line: int = 0
+    issue: str
+    severity: str = "low"          # high | medium | low
+    confidence: float = 0.5        # 0..1
+    rechecked: bool = False
 
 
 class GitState(BaseModel):
     source: str = ""
-    pr_url: str = ""
-    diff_path: str = ""
-    diff_text: str = ""
-    target_root: str = ""
-    # API safety: submitted PRs and uploads set this to False so pytest never runs on untrusted code.
-    run_tests: bool = True
-    changed_files: list[FileChange] = Field(default_factory=list)
-    findings: list[Finding] = Field(default_factory=list)
-    # The three parallel branches write to separate fields; the join node merges them.
-    review_findings: list[Finding] = Field(default_factory=list)
-    security_findings: list[Finding] = Field(default_factory=list)
-    review_event: TraceEvent | None = None
-    security_event: TraceEvent | None = None
-    testing_event: TraceEvent | None = None
-    tests: TestResult = Field(default_factory=TestResult)
+    diff: str = ""
+    demo: bool = False
+    files: list[str] = Field(default_factory=list)
+    diff_lines: dict = Field(default_factory=dict)   # file -> [{"n","t","x"}]
+    stats: dict = Field(default_factory=dict)
+    # Parallel agents append to these lists (reducer = list concatenation).
+    findings: Annotated[list[Finding], operator.add] = Field(default_factory=list)
+    trace: Annotated[list[dict], operator.add] = Field(default_factory=list)
+    warnings: Annotated[list[str], operator.add] = Field(default_factory=list)
+    test_result: dict = Field(default_factory=dict)
     risk_score: int = 0
-    risk_breakdown: RiskBreakdown = Field(default_factory=RiskBreakdown)
+    risk_label: str = ""
+    risk_breakdown: list[dict] = Field(default_factory=list)
+    needs_recheck: bool = False
     recheck_count: int = 0
-    next_step: str = "report"
-    trace: list[TraceEvent] = Field(default_factory=list)
     report: str = ""
-    errors: list[str] = Field(default_factory=list)
+
+
+def dedupe(findings):
+    """Later entries (for example re-checked ones) replace earlier ones with the same key."""
+    merged = {}
+    for f in findings:
+        merged[(f.agent, f.file, f.line, f.issue)] = f
+    out = list(merged.values())
+    out.sort(key=lambda f: (SEVERITY_ORDER.get(f.severity, 3), f.file, f.line))
+    return out

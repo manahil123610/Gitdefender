@@ -1,25 +1,28 @@
-"""CLI: run Gitdefender on a GitHub PR URL or a local .diff file and print the Markdown report."""
-from __future__ import annotations
+"""Command line: python main.py <github-pr-url | path-to.diff>"""
+import sys
 
-import argparse
-
-from graph import analyze
+from graph import stream
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Run Gitdefender on a GitHub pull request URL or a local .diff file."
-    )
-    parser.add_argument("input", help="GitHub PR URL or path to a .diff file")
-    args = parser.parse_args(argv)
-    value = args.input.strip()
-    if value.lower().startswith(("http://", "https://")):
-        state = analyze(pr_url=value)
-    else:
-        state = analyze(diff_path=value)
-    print(state.report)
+def main() -> int:
+    if len(sys.argv) < 2:
+        print("usage: python main.py <github-pr-url | path-to.diff>", file=sys.stderr)
+        return 2
+    result = None
+    try:
+        for kind, data in stream(source=sys.argv[1]):
+            if kind == "agent":
+                print(f"[{data['agent']:<17}] {data['tool']:<22} {data['duration_ms']:>6} ms  {data['summary']}",
+                      file=sys.stderr)
+            else:
+                result = data
+    except Exception as e:
+        print(f"Analysis failed: {e}", file=sys.stderr)
+        return 1
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    print(result["report_markdown"])
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
