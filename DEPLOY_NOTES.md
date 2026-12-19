@@ -20,7 +20,13 @@ Use one worker process. Background jobs, job results, the SSE streams and the ra
 
 The frontend is plain static HTML, CSS and JavaScript in `static/`. FastAPI serves it at `/`, `/static/style.css` and `/static/app.js`. There is no build step, no npm and no external JavaScript library. Only the Google Fonts stylesheet is loaded from another origin, with local fallback fonts.
 
+`demo_result.json` must be deployed next to `api.py` (it is committed in the repo root). It holds the full job result for the built-in demo, recorded once with the real graph on 2026-12-19 (`risk_score` 86, 8 findings, one re-check, `recorded_at` `2026-12-19`) and contains no secrets. `api.py` reads it from disk on every demo request; it is not inlined into the image or cache.
+
 Health check: `GET /healthz` returns `{"ok": true}`.
+
+## Demo cache
+
+`POST /api/analyze` with `{"demo": true}` does not run the graph, the LLM or pytest. It replays the recorded trace entries from `demo_result.json` as SSE `agent` events with a 400 ms delay between events (about 3.2 s for the 9 events), then sends `done`. `GET /api/jobs/{id}` returns the recorded result with the new `job_id` and `status: "done"`, including `recorded_at`. The UI shows the plain muted line `Demo result from a recorded run on <recorded_at>` below the input strip. This makes **Load demo** work instantly and reliably even when the LLM is down, throttled or the API key is missing. A demo request still counts toward the per-IP rate limit. If `demo_result.json` is missing or unreadable, demo requests return HTTP 503 `Demo result is not available on this server.`; other inputs are unaffected. PR URL and upload inputs still run the real pipeline.
 
 ## Environment variables
 
@@ -28,11 +34,13 @@ Set these on the host (for example as service secrets). Nothing else is required
 
 | Variable | Required | Meaning |
 |---|---|---|
-| `LLM_BASE_URL` | Yes | OpenAI-compatible API base URL, for example `https://api.openai.com/v1`. |
-| `LLM_API_KEY` | Yes | API key for that endpoint. |
-| `MODEL_NAME` | Yes | Model name understood by that endpoint. |
+| `LLM_BASE_URL` | Yes for PR/upload analyses | OpenAI-compatible API base URL, for example `https://api.openai.com/v1`. |
+| `LLM_API_KEY` | Yes for PR/upload analyses | API key for that endpoint. |
+| `MODEL_NAME` | Yes for PR/upload analyses | Model name understood by that endpoint. |
 
 Optional: `GITHUB_TOKEN` raises GitHub API limits and allows private repositories for `pr_url` analyses.
+
+The built-in demo replay (`demo_result.json`) needs none of these variables. The variables are still required for real PR URL and upload analyses; without a working model those degrade to static analysis only with the warning strip.
 
 Environment variables take precedence over `.env`. `.env` is git-ignored and intended for local development only; do not commit it or bake it into an image. Given `api.py`'s `load_dotenv(dotenv_path=..., override=False)` and `llm.py`'s default `load_dotenv()`, values already present in the process environment are kept. Configuration values are never returned by the API or written to logs.
 
@@ -46,12 +54,12 @@ If the model is unreachable or the key is missing, the analysis still completes 
 
 ## Free LLM models are rate limited
 
-Free LLM models are rate limited, often aggressively (HTTP 429) and sometimes slow to answer. `llm.py` retries rate-limit and timeout errors up to 5 attempts in total, waiting 20, 40, 60 and 90 seconds between attempts. One analysis can therefore take several minutes when the model is throttled; the API's own job timeout is 5 minutes, after which the job ends with `Analysis timed out after 5 minutes.` Successful model responses are cached on disk in `.cache/` (ignored by git), so repeating the demo or the same diff is fast on the same machine. A fresh host starts with an empty cache. For a public deployment, expect throttling with free models; a paid key or a less limited model is more reliable.
+Free LLM models are rate limited, often aggressively (HTTP 429) and sometimes slow to answer. `llm.py` retries rate-limit and timeout errors up to 5 attempts in total, waiting 20, 40, 60 and 90 seconds between attempts. One analysis can therefore take several minutes when the model is throttled; the API's own job timeout is 5 minutes, after which the job ends with `Analysis timed out after 5 minutes.` Successful model responses are cached on disk in `.cache/` (ignored by git), so repeating the CLI, Streamlit or uploaded diff is fast on the same machine. A fresh host starts with an empty cache. The API's built-in demo does not depend on the model at all: it replays `demo_result.json` and makes no LLM call. For real PR URL and upload analyses on a public deployment, expect throttling with free models; a paid key or a less limited model is more reliable.
 
 ## Safety settings in `api.py`
 
 - URL input must match `https://github.com/{owner}/{repo}/pull/{number}`; anything else is rejected with HTTP 400.
 - Uploads must be a non-empty `.diff` git unified diff of at most 500 KB (512,000 bytes). Larger uploads get HTTP 413 with `Diff is too large. The limit is 500 KB.` PR diffs over the limit are aborted after fetching.
 - Rate limit: 5 accepted analyses per client IP per hour, in memory per process. The 6th returns HTTP 429 with a plain message and `Retry-After`. The client IP is taken from the connection (`request.client.host`); behind a reverse proxy, all clients may share the proxy's address unless uvicorn is configured to trust proxy headers.
-- Submitted pull requests and uploads are never executed. `run_tests` is false for those jobs, so the testing agent records `not run: submitted code is never executed on this server` and pytest is not started. Only the built-in demo (`demo_repo/`) runs its test. Uploads are scanned against an empty cache folder, so bandit reads no submitted files from disk; submitted diff text is only sent to the analysis model and rendered as text.
-- Secrets and environment values are never included in API responses.
+- Submitted pull requests and uploads are never executed. `run_tests` is false for those jobs, so the testing agent records `not run: submitted code is never executed on this server` and pytest is not started. The built-in demo replays `demo_result.json`, so no code or test runs for it either; only the one-time recording of that file, the CLI (`main.py`) and the Streamlit app (`app.py`) run `demo_repo/`'s test. Uploads are scanned against an empty cache folder, so bandit reads no submitted files from disk; submitted diff text is only sent to the analysis model and rendered as text.
+- Secrets and environment values are never included in API responses. `demo_result.json` was checked for secret-like patterns and contains none; the only password-like text in it is the demo repo's planted fake password (`Summer2024!` in `demo_repo/db.py`) and the findings that quote it.

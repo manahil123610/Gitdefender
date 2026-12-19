@@ -9,6 +9,7 @@
   var fileInput = document.getElementById("diff-file");
   var demoBtn = document.getElementById("demo-btn");
   var statusRegion = document.getElementById("status-region");
+  var demoNote = document.getElementById("demo-note");
   var fileList = document.getElementById("file-list");
   var filesEmpty = document.getElementById("files-empty");
   var diffView = document.getElementById("diff-view");
@@ -124,6 +125,8 @@
     state.selectedIndex = -1;
     state.focusIndex = 0;
     clearStrips();
+    demoNote.hidden = true;
+    demoNote.textContent = "";
 
     scoreValue.textContent = "\u2014";
     scoreValue.setAttribute("aria-label", "Risk score not available yet");
@@ -301,6 +304,11 @@
     fullReportText.textContent = result.report_markdown || "";
     fullReport.hidden = !result.report_markdown;
     fullReport.open = false;
+
+    if (result.recorded_at) {
+      demoNote.textContent = "Demo result from a recorded run on " + String(result.recorded_at);
+      demoNote.hidden = false;
+    }
 
     (result.warnings || []).forEach(function (warning) {
       addStrip(String(warning), "strip-warning");

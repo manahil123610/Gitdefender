@@ -2,6 +2,8 @@
 
 All checks were run on Windows PowerShell from the project folder with `venv\Scripts\python.exe` (Python 3.12.10). `.env` was never read or printed. The work was done alone in one session and nothing was deployed.
 
+Update after the initial Step 8 checks: the API's built-in demo (`{"demo": true}`) now replays `demo_result.json` over SSE with a 400 ms delay between agent events instead of running the graph. The recorded file was produced once with the real graph (risk score 86, 8 findings, re-check row, `recorded_at` 2026-12-19). A Python `requests` script re-verified the replay with a placeholder LLM key (25/25 checks: 9 events, 0.38-0.41 s gaps, 3.19 s total, no LLM/fallback, recorded date preserved; upload still ran the real pipeline and fell back to static analysis with the warning) and with the real key (12/12 checks: upload used the real `llm` tool). Headless Chrome UI checks re-ran at 35/35, including the muted line `Demo result from a recorded run on 2026-12-19` under the input and the line being hidden again on a new run/error. `main.py demo_repo\sample_pr.diff` still exits 0 with score 86, both planted bugs, the passing test and the re-check trace row. The statements below describe the original checks unless noted; see the demo cache section in `DEPLOY_NOTES.md` and `NOTES.md` for the new behavior.
+
 Server used for the checks (started in the background, stopped afterwards):
 
 ```powershell
@@ -58,7 +60,7 @@ The API checks used a temporary Python script with `requests` (not curl); the UI
   - The SSE `testing` event carries the same summary.
   - Security trace: `bandit`, `0 bandit hits (app.py: not found locally, skipped; ...)` because uploads are scanned against an empty folder, not server files; no `passed in` pytest output appears anywhere.
 - PR URL `https://github.com/gitdefender-check-nonexistent/repo/pull/1` (valid shape, nonexistent repo): job ended in the repo step with `RuntimeError: GitHub API returned HTTP 404 for the PR diff` (HTTP 200 result with `status: "error"`); the streamed `testing` event still said `not run: submitted code is never executed on this server`, and no pytest process ran.
-- Code path: `run_tests` is true only for the built-in demo (`demo_repo/sample_pr.diff`); PR URL and upload requests set it to false. Only the demo run had a passing pytest (`1 passed in 0.0Xs`).
+- Code path: PR URL and upload requests set `run_tests` to false, so pytest never starts for them. In the initial build the API demo ran pytest and recorded `1 passed in 0.0Xs`; after the demo cache change the API demo replays that recorded result from `demo_result.json` without starting pytest, and only the CLI/Streamlit demo (and the one-time recording) run the demo test.
 
 ## [x] static/index.html, style.css, app.js served; no external JS libraries
 

@@ -40,8 +40,9 @@ Shared state is `GitState` in `state.py`. Every agent appends a trace event `(ag
 | `main.py` | CLI entry point. |
 | `app.py` | Streamlit UI. |
 | `eval.py` | Evaluation against `eval_data/`, writes `results.md`. |
-| `api.py` | FastAPI backend: background analysis jobs, per-agent SSE events, job results, Markdown report download, static frontend, safety limits. |
+| `api.py` | FastAPI backend: background analysis jobs, per-agent SSE events, job results, Markdown report download, static frontend, safety limits, recorded demo replay. |
 | `static/` | Review workbench frontend (`index.html`, `style.css`, `app.js`); no frameworks and no build step. |
+| `demo_result.json` | Recorded full job result for the built-in demo (`demo_repo/sample_pr.diff`), produced once by the real graph on 2026-12-19. Replayed by the API demo; no secrets, only the demo repo's planted fake password and findings about it. |
 
 Agent flow:
 
@@ -103,17 +104,19 @@ venv\Scripts\python.exe -m uvicorn api:app --host 0.0.0.0 --port 8000
 
 Open `http://localhost:8000/`. The page accepts a GitHub pull request URL (`https://github.com/owner/repo/pull/123`), a `.diff` upload (500 KB limit) or the built-in demo, and shows the diff with findings, the risk score and breakdown, and the agent trace live over Server-Sent Events.
 
+**Load demo** is instant and does not call the LLM or run pytest. `POST /api/analyze` with `{"demo": true}` replays the recorded run in `demo_result.json`: the agent trace is replayed over SSE with a 400 ms delay between agent events (about 3.2 s for all nine events), and the job result is the recorded JSON (with the new `job_id` and `status`) including `recorded_at`. The UI shows the plain muted line `Demo result from a recorded run on 2026-12-19` below the input. `demo_result.json` was recorded once with the real graph (risk score 86, 8 findings, one re-check; `recorded_at` `2026-12-19`) and contains no secrets. PR URL and `.diff` upload inputs still run the real pipeline, including the LLM when it is configured.
+
 API endpoints:
 
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/healthz` | Health check: `{"ok": true}`. |
-| `POST` | `/api/analyze` | JSON `{"pr_url": "..."}` or `{"demo": true}`, or multipart `.diff` in the `file` field. Returns `202` with `{"job_id": "..."}`. |
+| `POST` | `/api/analyze` | JSON `{"pr_url": "..."}` or `{"demo": true}`, or multipart `.diff` in the `file` field. Returns `202` with `{"job_id": "..."}`. `{"demo": true}` replays `demo_result.json` with no LLM call. |
 | `GET` | `/api/jobs/{id}/events` | Server-Sent Events: one `agent` event per finished agent (with `agent`, `tool`, `duration_ms`, `summary`, `status`), then `done`. |
 | `GET` | `/api/jobs/{id}` | Full result JSON: `files` with parsed diff lines, `findings`, `risk_score`, `risk_breakdown`, `trace`, `report_markdown`, `warnings`, tests. |
 | `GET` | `/api/jobs/{id}/report.md` | Markdown report download. |
 
-Public-instance limits enforced by `api.py`: only `https://github.com/{owner}/{repo}/pull/{number}` URLs, 500 KB maximum diff, 5 analyses per client IP per hour (in memory), and a 5 minute job timeout. Submitted pull requests and uploads are never executed: pytest runs only for the built-in demo, and the trace records `not run: submitted code is never executed on this server` for everything else. If the language model fails, the job degrades to static analysis only and the result carries the warning `Language model unavailable: showing static analysis only.`
+Public-instance limits enforced by `api.py`: only `https://github.com/{owner}/{repo}/pull/{number}` URLs, 500 KB maximum diff, 5 analyses per client IP per hour (in memory), and a 5 minute job timeout. Submitted pull requests and uploads are never executed: pytest is not run through the API, and the trace records `not run: submitted code is never executed on this server` for those inputs. The built-in demo replays a recorded result (`demo_result.json`), so no code runs for it either; only the one-time recording of that file, the CLI and the Streamlit demo run `demo_repo`'s test. If the language model fails, the job degrades to static analysis only and the result carries the warning `Language model unavailable: showing static analysis only.`
 
 ## Deployment
 
@@ -135,7 +138,7 @@ Environment variables the host must set:
 - `LLM_API_KEY`: API key
 - `MODEL_NAME`: model name
 
-Optional: `GITHUB_TOKEN` for private repositories or higher GitHub API limits. Environment variables take precedence over `.env`, which is git-ignored and should not exist on the host; set the values as host secrets. Run a single uvicorn worker: jobs and rate-limit counters live in memory. `static/` is served by FastAPI, so there is no frontend build step. See `DEPLOY_NOTES.md` for details, including the note that free LLM models are rate limited.
+Optional: `GITHUB_TOKEN` for private repositories or higher GitHub API limits. Environment variables take precedence over `.env`, which is git-ignored and should not exist on the host; set the values as host secrets. Run a single uvicorn worker: jobs and rate-limit counters live in memory. `static/` is served by FastAPI, so there is no frontend build step, and `demo_result.json` must be present next to `api.py` for the demo (it is committed with the repo; if missing or unreadable, demo requests return HTTP 503 `Demo result is not available on this server.`). The demo request does not need the LLM variables; PR URL and upload analyses still do. See `DEPLOY_NOTES.md` for details, including the note that free LLM models are rate limited.
 
 ## Demo data
 

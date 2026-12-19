@@ -119,6 +119,7 @@ body {
 .btn-text:disabled { text-decoration: none; }
 
 .execution-note { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.demo-note { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
 
 .status-region { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .status-region:empty { display: none; }

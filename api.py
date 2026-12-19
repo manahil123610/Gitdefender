@@ -28,8 +28,9 @@ from graph import get_graph  # noqa: E402
 from state import GitState, TraceEvent  # noqa: E402
 
 STATIC_DIR = BASE_DIR / "static"
-DEMO_DIFF = BASE_DIR / "demo_repo" / "sample_pr.diff"
-DEMO_ROOT = BASE_DIR / "demo_repo"
+DEMO_RESULT_PATH = BASE_DIR / "demo_result.json"
+# Delay between replayed trace events so the live trace still animates.
+DEMO_REPLAY_DELAY_SECONDS = 0.4
 EMPTY_SCAN_ROOT = BASE_DIR / ".cache" / "upload_scan_empty"
 
 MAX_DIFF_BYTES = 500 * 1024
@@ -394,6 +395,54 @@ def _start_job(kind: str, source: str, initial: GitState) -> Job:
     return job
 
 
+def _load_demo_result() -> dict:
+    """Read the recorded demo result. Raises HTTP 503 with a plain message if unusable."""
+    try:
+        data = json.loads(DEMO_RESULT_PATH.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Demo result is not available on this server.") from exc
+    if (
+        not isinstance(data, dict)
+        or not isinstance(data.get("trace"), list)
+        or not isinstance(data.get("findings"), list)
+        or not isinstance(data.get("files"), list)
+    ):
+        raise HTTPException(status_code=503, detail="Demo result is not available on this server.")
+    return data
+
+
+def _run_demo_replay(job: Job, payload: dict) -> None:
+    """Replay the recorded demo trace over SSE without running the graph, LLM or pytest."""
+    job.status = "running"
+    job.started = time.time()
+    try:
+        events = [entry for entry in payload.get("trace", []) if isinstance(entry, dict)]
+        for index, entry in enumerate(events):
+            if job.closed:
+                return
+            if index > 0:
+                time.sleep(DEMO_REPLAY_DELAY_SECONDS)
+            _push(job, "agent", dict(entry))
+        if job.closed:
+            return
+        result = dict(payload)
+        result["job_id"] = job.id
+        result["status"] = "done"
+        _finalize(job, result=result)
+    except Exception:
+        _finalize(job, error="Unexpected error while replaying the demo result.")
+
+
+def _start_demo_replay(payload: dict) -> Job:
+    _prune_jobs()
+    source = str(payload.get("source") or "demo: recorded run")
+    job = Job(id=uuid.uuid4().hex[:16], kind="demo", source=source)
+    with _jobs_lock:
+        _jobs[job.id] = job
+    threading.Thread(target=_run_demo_replay, args=(job, payload), daemon=True, name=f"job-{job.id}").start()
+    return job
+
+
 # --------------------------------------------------------------------------- #
 # Request validation and endpoints
 # --------------------------------------------------------------------------- #
@@ -420,6 +469,7 @@ async def create_analysis(request: Request) -> JSONResponse:
     kind = ""
     source = ""
     initial: GitState | None = None
+    demo_payload: dict | None = None
     filename = ""
 
     if content_type.startswith("application/json"):
@@ -437,11 +487,8 @@ async def create_analysis(request: Request) -> JSONResponse:
         if demo is True and pr_value:
             raise HTTPException(status_code=400, detail="Send either demo or pr_url, not both.")
         if demo is True:
-            kind, source = "demo", "demo: demo_repo/sample_pr.diff"
-            initial = GitState(
-                diff_path=str(DEMO_DIFF), target_root=str(DEMO_ROOT),
-                run_tests=True, source=source,
-            )
+            kind, source = "demo", "demo: recorded run"
+            demo_payload = _load_demo_result()
         elif isinstance(pr_value, str):
             url = _valid_pr_url(pr_value)
             if not url:
@@ -497,8 +544,11 @@ async def create_analysis(request: Request) -> JSONResponse:
     if not allowed:
         raise _rate_limit_error(retry_after)
 
-    assert initial is not None
-    job = _start_job(kind, source, initial)
+    if demo_payload is not None:
+        job = _start_demo_replay(demo_payload)
+    else:
+        assert initial is not None
+        job = _start_job(kind, source, initial)
     return JSONResponse({"job_id": job.id}, status_code=202)
 
 
