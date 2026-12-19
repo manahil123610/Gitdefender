@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 import llm
+from runtime_paths import remaining_time, temp_dir
 from state import FileChange, Finding, GitState, TraceEvent
 
 # Bandit test ids that are frequently hardening warnings rather than clear defects.
@@ -87,6 +88,13 @@ def _run_bandit(target_root: Path, changes: list[FileChange]) -> tuple[list[dict
 
     env = os.environ.copy()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["TMPDIR"] = env["TEMP"] = env["TMP"] = temp_dir()
+    timeout = BANDIT_TIMEOUT
+    left = remaining_time()
+    if left is not None:
+        if left <= 0:
+            return [], notes + ["bandit skipped: analysis timeout reached"]
+        timeout = max(0.1, min(timeout, left))
     try:
         completed = subprocess.run(
             [sys.executable, "-B", "-m", "bandit", "-f", "json", "-q", *to_scan],
@@ -96,7 +104,7 @@ def _run_bandit(target_root: Path, changes: list[FileChange]) -> tuple[list[dict
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=BANDIT_TIMEOUT,
+            timeout=timeout,
         )
     except subprocess.TimeoutExpired:
         return [], notes + [f"bandit timed out after {BANDIT_TIMEOUT} seconds"]

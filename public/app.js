@@ -38,8 +38,8 @@
   var state = {
     running: false,
     finished: false,
-    jobId: null,
     source: null,
+    reportUrl: null,
     progressStrip: null,
     result: null,
     files: [],
@@ -88,6 +88,7 @@
   }
 
   function errorDetail(data, fallback) {
+    if (data && typeof data.error === "string") return data.error;
     if (data && typeof data.detail === "string") return data.detail;
     if (data && Array.isArray(data.detail)) {
       var parts = data.detail.map(function (item) {
@@ -110,7 +111,7 @@
 
   function closeSource() {
     if (state.source) {
-      state.source.close();
+      try { state.source.abort(); } catch (err) { /* already closed */ }
       state.source = null;
     }
   }
@@ -118,7 +119,6 @@
   function resetForRun() {
     closeSource();
     state.finished = false;
-    state.jobId = null;
     state.result = null;
     state.files = [];
     state.fileItems = [];
@@ -136,8 +136,13 @@
     traceList.replaceChildren();
     traceEmpty.hidden = false;
 
+    if (state.reportUrl) {
+      URL.revokeObjectURL(state.reportUrl);
+      state.reportUrl = null;
+    }
     downloadReport.hidden = true;
     downloadReport.removeAttribute("href");
+    downloadReport.removeAttribute("download");
     fullReport.hidden = true;
     fullReport.open = false;
     fullReportText.textContent = "";
@@ -160,6 +165,96 @@
     setControls();
   }
 
+  function parseSseBlock(block) {
+    var eventName = "message";
+    var dataLines = [];
+    block.split(/\r\n|\n|\r/).forEach(function (line) {
+      if (!line || line.charAt(0) === ":") return;
+      var colon = line.indexOf(":");
+      var field = colon === -1 ? line : line.slice(0, colon);
+      var value = colon === -1 ? "" : line.slice(colon + 1);
+      if (value.charAt(0) === " ") value = value.slice(1);
+      if (field === "event") eventName = value;
+      else if (field === "data") dataLines.push(value);
+    });
+    if (!dataLines.length) return null;
+    var payload;
+    try {
+      payload = JSON.parse(dataLines.join("\n"));
+    } catch (err) {
+      return null;
+    }
+    return { event: eventName, data: payload };
+  }
+
+  function handleSseEvent(event) {
+    if (!event) return true;
+    if (event.event === "agent") {
+      appendTrace(event.data);
+    } else if (event.event === "result") {
+      renderResult(event.data || {});
+    } else if (event.event === "error") {
+      state.finished = true;
+      closeSource();
+      endRun();
+      var message = event.data && (event.data.message || event.data.error);
+      showError(message || "the analysis did not finish");
+      return false;
+    } else if (event.event === "done") {
+      if (!state.finished) {
+        state.finished = true;
+        closeSource();
+        endRun();
+      }
+      return false;
+    }
+    return !state.finished;
+  }
+
+  function readEvents(response, controller) {
+    var reader = response.body.getReader();
+    var decoder = new TextDecoder();
+    var buffer = "";
+
+    function drain(final) {
+      while (!state.finished) {
+        var match = /\r\n\r\n|\n\n|\r\r/.exec(buffer);
+        if (!match) break;
+        var block = buffer.slice(0, match.index);
+        buffer = buffer.slice(match.index + match[0].length);
+        var event = parseSseBlock(block);
+        if (event && !handleSseEvent(event)) return;
+      }
+      if (final && !state.finished && buffer.trim()) {
+        var last = parseSseBlock(buffer);
+        buffer = "";
+        if (last && !handleSseEvent(last)) return;
+      }
+      if (final && !state.finished) {
+        state.finished = true;
+        endRun();
+        showError("the analysis stream was interrupted before the analysis finished");
+      }
+    }
+
+    function pump() {
+      return reader.read().then(function (chunk) {
+        if (state.finished || state.source !== controller) return;
+        if (chunk.done) {
+          buffer += decoder.decode();
+          drain(true);
+          return;
+        }
+        buffer += decoder.decode(chunk.value, { stream: true });
+        drain(false);
+        if (state.finished || state.source !== controller) return;
+        return pump();
+      });
+    }
+
+    return pump();
+  }
+
   function startAnalysis(options) {
     if (state.running) return;
     resetForRun();
@@ -168,94 +263,56 @@
     var progress = addStrip("Analysis running.", "strip-progress");
     state.progressStrip = progress;
 
+    var controller = new AbortController();
+    state.source = controller;
+    options.signal = controller.signal;
+
     fetch("/api/analyze", options).then(function (response) {
-      return response.json().catch(function () { return null; }).then(function (data) {
-        if (!response.ok || !data || !data.job_id) {
+      if (!response.ok) {
+        if (state.source === controller) state.source = null;
+        return response.json().catch(function () { return null; }).then(function (data) {
           endRun();
           showError(errorDetail(data, "server returned HTTP " + response.status));
-          return;
-        }
-        state.jobId = data.job_id;
-        connectEvents(data.job_id);
-      });
-    }).catch(function () {
+        });
+      }
+      if (!response.body || !response.body.getReader) {
+        if (state.source === controller) state.source = null;
+        endRun();
+        showError("this browser cannot read streamed responses");
+        return;
+      }
+      return readEvents(response, controller);
+    }).catch(function (err) {
+      if (err && err.name === "AbortError") return;
+      if (state.source !== controller || state.finished) return;
+      state.finished = true;
       endRun();
       showError("could not reach the server");
     });
   }
 
-  function connectEvents(jobId) {
-    var source = new EventSource("/api/jobs/" + encodeURIComponent(jobId) + "/events");
-    state.source = source;
-    var errors = 0;
-
-    source.addEventListener("agent", function (event) {
-      errors = 0;
-      var payload;
-      try { payload = JSON.parse(event.data); } catch (err) { return; }
-      appendTrace(payload);
-    });
-
-    source.addEventListener("done", function () {
-      if (state.source === source) state.source = null;
-      source.close();
-      finishJob(jobId);
-    });
-
-    source.onerror = function () {
-      if (state.finished || state.source !== source) return;
-      errors += 1;
-      if (errors >= 4) {
-        state.source = null;
-        source.close();
-        finishJob(jobId);
-      }
-    };
-  }
-
-  function finishJob(jobId) {
-    if (state.finished) return;
-    state.finished = true;
-    closeSource();
-    fetch("/api/jobs/" + encodeURIComponent(jobId)).then(function (response) {
-      return response.json().catch(function () { return null; }).then(function (data) {
-        if (!response.ok || !data) {
-          endRun();
-          if (response.status === 409) {
-            showError("the analysis stream was interrupted before the analysis finished");
-          } else {
-            showError(errorDetail(data, "server returned HTTP " + response.status));
-          }
-          return;
-        }
-        if (data.status === "error") {
-          endRun();
-          showError(data.error || "the analysis did not finish");
-          return;
-        }
-        endRun();
-        renderResult(data, jobId);
-      });
-    }).catch(function () {
-      endRun();
-      showError("could not reach the server to read the result");
-    });
-  }
-
   /* ---------- rendering ---------- */
 
-  function renderResult(result, jobId) {
+  function renderResult(result) {
     state.result = result;
     renderRisk(result);
     renderTrace(result.trace || []);
 
-    var files = (result.files || []).map(function (file) {
+    var diffEntries = Array.isArray(result.diff_lines) ? result.diff_lines : [];
+    var diffByPath = {};
+    diffEntries.forEach(function (entry) {
+      if (entry && typeof entry === "object" && entry.path) diffByPath[entry.path] = entry;
+    });
+    var rawFiles = (Array.isArray(result.files) && result.files.length) ? result.files : diffEntries;
+    var files = rawFiles.map(function (file) {
+      if (!file || typeof file !== "object") file = {};
+      var match = diffByPath[file.path || ""] || {};
       return {
-        path: file.path || "",
-        status: file.status || "modified",
-        lines: file.lines || [],
-        binary: !!file.binary,
-        skipped_reason: file.skipped_reason || "",
+        path: file.path || match.path || "",
+        status: file.status || match.status || "modified",
+        lines: file.lines || match.lines || [],
+        binary: !!(file.binary || match.binary),
+        skipped_reason: file.skipped_reason || match.skipped_reason || "",
         findings: [],
         inDiff: true
       };
@@ -299,8 +356,21 @@
       renderDiff(null);
     }
 
-    downloadReport.href = "/api/jobs/" + encodeURIComponent(jobId) + "/report.md";
-    downloadReport.hidden = false;
+    if (state.reportUrl) {
+      URL.revokeObjectURL(state.reportUrl);
+      state.reportUrl = null;
+    }
+    if (result.report_markdown) {
+      var reportBlob = new Blob([String(result.report_markdown)], { type: "text/markdown;charset=utf-8" });
+      state.reportUrl = URL.createObjectURL(reportBlob);
+      downloadReport.href = state.reportUrl;
+      downloadReport.download = "gitdefender-report.md";
+      downloadReport.hidden = false;
+    } else {
+      downloadReport.hidden = true;
+      downloadReport.removeAttribute("href");
+      downloadReport.removeAttribute("download");
+    }
     fullReportText.textContent = result.report_markdown || "";
     fullReport.hidden = !result.report_markdown;
     fullReport.open = false;

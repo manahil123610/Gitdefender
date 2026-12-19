@@ -14,7 +14,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 
-from runtime_paths import cache_dir
+from runtime_paths import cache_dir, remaining_time
 
 load_dotenv()
 
@@ -95,9 +95,13 @@ def chat(prompt: str, system: str | None = None) -> str:
 
     last_error = "unknown error"
     for attempt in range(len(RETRY_WAITS) + 1):
+        remaining = remaining_time()
+        if remaining is not None and remaining <= 0:
+            raise LLMError("analysis timed out")
+        attempt_timeout = REQUEST_TIMEOUT if remaining is None else max(0.1, min(REQUEST_TIMEOUT, remaining))
         try:
             response = client.chat.completions.create(
-                model=model, messages=messages, temperature=0
+                model=model, messages=messages, temperature=0, timeout=attempt_timeout
             )
             text = (response.choices[0].message.content or "").strip()
             if not text:
@@ -130,11 +134,14 @@ def chat(prompt: str, system: str | None = None) -> str:
             if isinstance(exc, LLMError):
                 last_error = message
                 break
-            if is_rate_limit and attempt < len(RETRY_WAITS):
-                time.sleep(RETRY_WAITS[attempt])
-                continue
-            if is_timeout and attempt < len(RETRY_WAITS):
-                time.sleep(RETRY_WAITS[attempt])
+            if (is_rate_limit or is_timeout) and attempt < len(RETRY_WAITS):
+                wait = RETRY_WAITS[attempt]
+                remaining = remaining_time()
+                if remaining is not None:
+                    if remaining <= 0:
+                        raise LLMError("analysis timed out") from exc
+                    wait = min(wait, remaining)
+                time.sleep(wait)
                 continue
             if is_rate_limit:
                 last_error = "rate limited (429) after 5 attempts"

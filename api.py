@@ -1,22 +1,28 @@
 """Gitdefender HTTP API and static frontend server (FastAPI).
 
-Run with: venv\\Scripts\\python.exe -m uvicorn api:app --host 0.0.0.0 --port 8000
+Single-request streaming: POST /api/analyze runs the analysis in the request and
+streams Server-Sent Events (agent events, one result event, then done), so it
+works on serverless hosts such as Vercel with no job store or background jobs.
+
+Run locally with: uvicorn index:app --port 8000 (or uvicorn api:app --port 8000)
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import re
+import sys
 import threading
 import time
-import uuid
 from collections import deque
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+sys.dont_write_bytecode = True
+
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
@@ -25,22 +31,23 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(dotenv_path=BASE_DIR / ".env", override=False)
 
 from graph import get_graph  # noqa: E402
-from runtime_paths import cache_dir  # noqa: E402
+from runtime_paths import cache_dir, set_deadline  # noqa: E402
 from state import GitState, TraceEvent  # noqa: E402
 
-STATIC_DIR = BASE_DIR / "static"
+PUBLIC_DIR = BASE_DIR / "public"
 DEMO_RESULT_PATH = BASE_DIR / "demo_result.json"
 # Delay between replayed trace events so the live trace still animates.
 DEMO_REPLAY_DELAY_SECONDS = 0.4
-# Writable cache lives under /tmp in a container, the local .cache folder otherwise.
+# Hard request timeout; Vercel Hobby allows up to 300 s per request.
+REQUEST_TIMEOUT_SECONDS = 240.0
+TIMEOUT_MESSAGE = "Analysis timed out after 240 seconds."
+# Writable cache lives under /tmp (or the OS temp folder on Windows).
 EMPTY_SCAN_ROOT = cache_dir() / "upload_scan_empty"
 
 MAX_DIFF_BYTES = 500 * 1024
 MAX_JSON_BYTES = 16 * 1024
-JOB_TIMEOUT_SECONDS = 300.0
 RATE_LIMIT = 5
 RATE_WINDOW_SECONDS = 3600.0
-MAX_JOBS_KEPT = 200
 
 PR_URL_RE = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/pull/(\d+)/?$")
 DIFF_HEADER_RE = re.compile(r"^diff --git a/(.*?) b/(.*?)\s*$")
@@ -50,6 +57,13 @@ LLM_WARNING = "Language model unavailable: showing static analysis only."
 NOT_RUN_SUMMARY = "not run: submitted code is never executed on this server"
 
 app = FastAPI(title="Gitdefender", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.exception_handler(HTTPException)
+async def _http_error(request: Request, exc: HTTPException) -> JSONResponse:
+    """Pre-stream errors use a plain JSON body: {"error": "..."}."""
+    headers = dict(exc.headers) if exc.headers else None
+    return JSONResponse(status_code=exc.status_code, content={"error": str(exc.detail)}, headers=headers)
 
 
 # --------------------------------------------------------------------------- #
@@ -125,7 +139,7 @@ def parse_diff_lines(diff_text: str) -> list[dict]:
 
 
 # --------------------------------------------------------------------------- #
-# Rate limiting (in memory, per client IP)
+# Rate limiting (best-effort, in memory, per client IP and per instance)
 # --------------------------------------------------------------------------- #
 
 _rate_lock = threading.Lock()
@@ -160,77 +174,15 @@ def _rate_limit_error(retry_after: int) -> HTTPException:
 
 
 # --------------------------------------------------------------------------- #
-# Jobs and background execution
+# Result building and SSE streaming
 # --------------------------------------------------------------------------- #
 
-@dataclass
-class Job:
-    id: str
-    kind: str
-    source: str
-    status: str = "queued"
-    created: float = field(default_factory=time.time)
-    started: float | None = None
-    finished: float | None = None
-    closed: bool = False
-    messages: list[tuple[str, dict]] = field(default_factory=list)
-    result: dict | None = None
-    error: str | None = None
-    warnings: list[str] = field(default_factory=list)
-    condition: threading.Condition = field(default_factory=threading.Condition)
-    done_flag: threading.Event = field(default_factory=threading.Event)
+class AnalysisAbort(Exception):
+    """Raised inside the stream to end the request with a plain error event."""
 
 
-class JobAbort(Exception):
-    """Raised inside a worker to fail the job with a plain message."""
-
-
-_jobs_lock = threading.Lock()
-_jobs: dict[str, Job] = {}
-
-
-def _prune_jobs() -> None:
-    cutoff = time.time() - 3600
-    with _jobs_lock:
-        old = [jid for jid, job in _jobs.items() if job.closed and (job.finished or 0) < cutoff]
-        for jid in old:
-            _jobs.pop(jid, None)
-        if len(_jobs) > MAX_JOBS_KEPT:
-            done = sorted((j for j in _jobs.values() if j.closed), key=lambda j: j.finished or 0)
-            for job in done[: len(_jobs) - MAX_JOBS_KEPT]:
-                _jobs.pop(job.id, None)
-
-
-def _get_job(job_id: str) -> Job | None:
-    with _jobs_lock:
-        return _jobs.get(job_id)
-
-
-def _push(job: Job, event_name: str, data: dict) -> None:
-    with job.condition:
-        job.messages.append((event_name, data))
-        job.condition.notify_all()
-
-
-def _finalize(job: Job, result: dict | None = None, error: str | None = None) -> bool:
-    """Close a job once. Returns False if it was already closed (for example by the timeout)."""
-    with job.condition:
-        if job.closed:
-            return False
-        job.closed = True
-        job.done_flag.set()
-        job.finished = time.time()
-        if error is not None:
-            job.status = "error"
-            job.error = error
-            job.messages.append(("done", {"job_id": job.id, "status": "error", "error": error}))
-        else:
-            job.status = "done"
-            job.result = result
-            job.warnings = list((result or {}).get("warnings") or [])
-            job.messages.append(("done", {"job_id": job.id, "status": "done"}))
-        job.condition.notify_all()
-        return True
+def _sse(event_name: str, data: dict) -> str:
+    return f"event: {event_name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
 def _trace_to_api(event: TraceEvent) -> dict:
@@ -313,7 +265,48 @@ def _build_warnings(state: GitState, trace: list[dict]) -> list[str]:
     return warnings
 
 
-def build_result(job: Job, state: GitState) -> dict:
+def _diff_stats(files: list[dict]) -> dict:
+    return {
+        "files_changed": len(files),
+        "added_lines": sum(int(f.get("added_lines") or 0) for f in files if isinstance(f, dict)),
+        "removed_lines": sum(int(f.get("removed_lines") or 0) for f in files if isinstance(f, dict)),
+    }
+
+
+def _ensure_result_fields(result: dict) -> dict:
+    """Make sure every result carries the documented top-level fields."""
+    files = result.get("files") if isinstance(result.get("files"), list) else []
+    result["files"] = files
+    if not isinstance(result.get("diff_lines"), list):
+        result["diff_lines"] = files
+    if not isinstance(result.get("stats"), dict):
+        stats = _diff_stats(files)
+        stats["findings"] = len(result.get("findings") or [])
+        result["stats"] = stats
+    if not isinstance(result.get("test_result"), dict):
+        tests = result.get("tests") if isinstance(result.get("tests"), dict) else {}
+        result["test_result"] = {
+            "status": tests.get("status", "not_run"),
+            "summary": tests.get("summary", ""),
+        }
+    if isinstance(result.get("trace"), list):
+        result["trace"] = [
+            {
+                "agent": e.get("agent", ""),
+                "tool": e.get("tool", ""),
+                "duration_ms": e.get("duration_ms", 0),
+                "summary": e.get("summary", ""),
+                "status": e.get("status", "done"),
+                "recheck": bool(e.get("recheck", False)),
+            }
+            for e in result["trace"]
+            if isinstance(e, dict)
+        ]
+    result.setdefault("recorded_at", None)
+    return result
+
+
+def build_result(state: GitState) -> dict:
     files = parse_diff_lines(state.diff_text)
     findings = [
         {
@@ -329,72 +322,32 @@ def build_result(job: Job, state: GitState) -> dict:
         for f in state.findings
     ]
     trace = [_trace_to_api(event) for event in state.trace]
-    return {
-        "job_id": job.id,
-        "status": "done",
-        "source": state.source or job.source,
+    tests = {
+        "status": state.tests.status,
+        "summary": state.tests.summary,
+        "returncode": state.tests.returncode,
+        "output_tail": state.tests.output_tail,
+    }
+    stats = _diff_stats(files)
+    stats["findings"] = len(findings)
+    result = {
+        "source": state.source,
         "files": files,
+        "diff_lines": files,
+        "stats": stats,
         "findings": findings,
+        "test_result": tests,
         "risk_score": state.risk_score,
         "risk_label": _risk_label(state.risk_score),
         "risk_breakdown": _breakdown_rows(state),
         "trace": trace,
-        "tests": {"status": state.tests.status, "summary": state.tests.summary},
-        "report_markdown": state.report,
+        "tests": tests,
         "warnings": _build_warnings(state, trace),
         "recheck_count": state.recheck_count,
+        "report_markdown": state.report,
+        "recorded_at": None,
     }
-
-
-def _run_job(job: Job, initial: GitState) -> None:
-    job.status = "running"
-    job.started = time.time()
-    current = initial
-    emitted_count = 0
-    direct_done: set[str] = set()
-    try:
-        for chunk in get_graph().stream(initial, stream_mode="updates"):
-            if job.closed:
-                return  # timed out or cancelled; stop consuming the graph
-            if job.started and time.time() - job.started > JOB_TIMEOUT_SECONDS:
-                raise JobAbort("Analysis timed out after 5 minutes.")
-            for node, payload in (chunk or {}).items():
-                if not isinstance(payload, dict):
-                    continue
-                events, emitted_count, direct_done = _new_trace_events(node, payload, emitted_count, direct_done)
-                for event in events:
-                    _push(job, "agent", _trace_to_api(event))
-                if node == "repo" and payload.get("diff_text"):
-                    size = len(str(payload["diff_text"]).encode("utf-8", errors="replace"))
-                    if size > MAX_DIFF_BYTES:
-                        raise JobAbort("Diff is too large. The limit is 500 KB.")
-                allowed = {k: v for k, v in payload.items() if k in GitState.model_fields}
-                current = current.model_copy(update=allowed)
-        state = GitState.model_validate(current)
-        if state.errors:
-            clean = "; ".join(err.replace("repo: ", "", 1) for err in state.errors)
-            _finalize(job, error=clean)
-            return
-        _finalize(job, result=build_result(job, state))
-    except JobAbort as exc:
-        _finalize(job, error=str(exc))
-    except Exception as exc:  # never leak internals or secrets
-        _finalize(job, error=f"Unexpected error while running the analysis ({type(exc).__name__}).")
-
-
-def _start_job(kind: str, source: str, initial: GitState) -> Job:
-    _prune_jobs()
-    job = Job(id=uuid.uuid4().hex[:16], kind=kind, source=source)
-    with _jobs_lock:
-        _jobs[job.id] = job
-    threading.Thread(target=_run_job, args=(job, initial), daemon=True, name=f"job-{job.id}").start()
-
-    def watchdog() -> None:
-        if not job.done_flag.wait(JOB_TIMEOUT_SECONDS):
-            _finalize(job, error="Analysis timed out after 5 minutes.")
-
-    threading.Thread(target=watchdog, daemon=True, name=f"watchdog-{job.id}").start()
-    return job
+    return _ensure_result_fields(result)
 
 
 def _load_demo_result() -> dict:
@@ -410,39 +363,84 @@ def _load_demo_result() -> dict:
         or not isinstance(data.get("files"), list)
     ):
         raise HTTPException(status_code=503, detail="Demo result is not available on this server.")
-    return data
+    result = dict(data)
+    result.pop("job_id", None)
+    result.pop("status", None)
+    return _ensure_result_fields(result)
 
 
-def _run_demo_replay(job: Job, payload: dict) -> None:
+async def _demo_stream(payload: dict):
     """Replay the recorded demo trace over SSE without running the graph, LLM or pytest."""
-    job.status = "running"
-    job.started = time.time()
+    result = _load_demo_result() if payload is None else dict(payload)
+    events = [entry for entry in result.get("trace", []) if isinstance(entry, dict)]
+    for index, entry in enumerate(events):
+        if index > 0:
+            await asyncio.sleep(DEMO_REPLAY_DELAY_SECONDS)
+        yield _sse("agent", dict(entry))
+    yield _sse("result", result)
+    yield _sse("done", {"status": "done"})
+
+
+async def _real_stream(initial: GitState):
+    """Run the whole graph inside this request and stream trace events, result, done."""
+    started = time.monotonic()
+    deadline = started + REQUEST_TIMEOUT_SECONDS
+    set_deadline(deadline)
+    current = initial
+    emitted_count = 0
+    direct_done: set[str] = set()
+
+    def _next_chunk(iterator):
+        try:
+            return next(iterator), False
+        except StopIteration:
+            return None, True
+
     try:
-        events = [entry for entry in payload.get("trace", []) if isinstance(entry, dict)]
-        for index, entry in enumerate(events):
-            if job.closed:
-                return
-            if index > 0:
-                time.sleep(DEMO_REPLAY_DELAY_SECONDS)
-            _push(job, "agent", dict(entry))
-        if job.closed:
-            return
-        result = dict(payload)
-        result["job_id"] = job.id
-        result["status"] = "done"
-        _finalize(job, result=result)
-    except Exception:
-        _finalize(job, error="Unexpected error while replaying the demo result.")
-
-
-def _start_demo_replay(payload: dict) -> Job:
-    _prune_jobs()
-    source = str(payload.get("source") or "demo: recorded run")
-    job = Job(id=uuid.uuid4().hex[:16], kind="demo", source=source)
-    with _jobs_lock:
-        _jobs[job.id] = job
-    threading.Thread(target=_run_demo_replay, args=(job, payload), daemon=True, name=f"job-{job.id}").start()
-    return job
+        iterator = iter(get_graph().stream(initial, stream_mode="updates"))
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise AnalysisAbort(TIMEOUT_MESSAGE)
+            try:
+                chunk, finished = await asyncio.wait_for(
+                    asyncio.to_thread(_next_chunk, iterator), timeout=remaining
+                )
+            except asyncio.TimeoutError:
+                raise AnalysisAbort(TIMEOUT_MESSAGE) from None
+            if finished:
+                break
+            for node, payload in (chunk or {}).items():
+                if not isinstance(payload, dict):
+                    continue
+                events, emitted_count, direct_done = _new_trace_events(node, payload, emitted_count, direct_done)
+                for event in events:
+                    yield _sse("agent", _trace_to_api(event))
+                if node == "repo" and payload.get("diff_text"):
+                    size = len(str(payload["diff_text"]).encode("utf-8", errors="replace"))
+                    if size > MAX_DIFF_BYTES:
+                        raise AnalysisAbort("Diff is too large. The limit is 500 KB.")
+                if node == "repo" and payload.get("errors"):
+                    clean = "; ".join(str(err).replace("repo: ", "", 1) for err in payload["errors"])
+                    raise AnalysisAbort(clean)
+                allowed = {k: v for k, v in payload.items() if k in GitState.model_fields}
+                current = current.model_copy(update=allowed)
+            if time.monotonic() >= deadline:
+                raise AnalysisAbort(TIMEOUT_MESSAGE)
+        if time.monotonic() >= deadline:
+            raise AnalysisAbort(TIMEOUT_MESSAGE)
+        state = GitState.model_validate(current)
+        if state.errors:
+            clean = "; ".join(str(err).replace("repo: ", "", 1) for err in state.errors)
+            raise AnalysisAbort(clean)
+        yield _sse("result", build_result(state))
+        yield _sse("done", {"status": "done"})
+    except AnalysisAbort as exc:
+        yield _sse("error", {"message": str(exc)})
+    except Exception as exc:  # never leak internals or secrets
+        yield _sse("error", {"message": f"Unexpected error while running the analysis ({type(exc).__name__})."})
+    finally:
+        set_deadline(None)
 
 
 # --------------------------------------------------------------------------- #
@@ -466,13 +464,10 @@ def healthz() -> dict:
 
 
 @app.post("/api/analyze")
-async def create_analysis(request: Request) -> JSONResponse:
+async def create_analysis(request: Request) -> StreamingResponse:
     content_type = (request.headers.get("content-type") or "").lower()
-    kind = ""
-    source = ""
     initial: GitState | None = None
     demo_payload: dict | None = None
-    filename = ""
 
     if content_type.startswith("application/json"):
         body = await request.body()
@@ -489,7 +484,6 @@ async def create_analysis(request: Request) -> JSONResponse:
         if demo is True and pr_value:
             raise HTTPException(status_code=400, detail="Send either demo or pr_url, not both.")
         if demo is True:
-            kind, source = "demo", "demo: recorded run"
             demo_payload = _load_demo_result()
         elif isinstance(pr_value, str):
             url = _valid_pr_url(pr_value)
@@ -498,7 +492,6 @@ async def create_analysis(request: Request) -> JSONResponse:
                     status_code=400,
                     detail="Only GitHub pull request URLs are accepted (https://github.com/{owner}/{repo}/pull/{number}).",
                 )
-            kind, source = "pr", url
             initial = GitState(pr_url=url, run_tests=False, source=url)
         else:
             raise HTTPException(
@@ -530,14 +523,13 @@ async def create_analysis(request: Request) -> JSONResponse:
         if "diff --git " not in text:
             raise HTTPException(status_code=400, detail="The uploaded file is not a git unified diff (no 'diff --git' header).")
         EMPTY_SCAN_ROOT.mkdir(parents=True, exist_ok=True)
-        kind, source = "upload", f"uploaded file: {filename}"
         initial = GitState(
             diff_text=text, target_root=str(EMPTY_SCAN_ROOT),
-            run_tests=False, source=source,
+            run_tests=False, source=f"uploaded file: {filename}",
         )
     else:
         raise HTTPException(
-            status_code=415,
+            status_code=400,
             detail="Send application/json or multipart/form-data with a .diff file.",
         )
 
@@ -546,95 +538,23 @@ async def create_analysis(request: Request) -> JSONResponse:
     if not allowed:
         raise _rate_limit_error(retry_after)
 
-    if demo_payload is not None:
-        job = _start_demo_replay(demo_payload)
-    else:
-        assert initial is not None
-        job = _start_job(kind, source, initial)
-    return JSONResponse({"job_id": job.id}, status_code=202)
-
-
-@app.get("/api/jobs/{job_id}/events")
-def job_events(job_id: str, request: Request) -> StreamingResponse:
-    job = _get_job(job_id)
-    if job is None:
-        raise HTTPException(status_code=404, detail="Job not found.")
-    try:
-        resume_from = max(0, int(request.headers.get("last-event-id") or "0"))
-    except ValueError:
-        resume_from = 0
-
-    def stream():
-        index = min(resume_from, len(job.messages))
-        while True:
-            with job.condition:
-                while index >= len(job.messages) and not job.closed:
-                    job.condition.wait(timeout=15)
-                pending = job.messages[index:]
-                start = index
-                index += len(pending)
-                closed = job.closed
-            if not pending and not closed:
-                yield ": keep-alive\n\n"
-                continue
-            for offset, (event_name, data) in enumerate(pending):
-                yield (
-                    f"id: {start + offset + 1}\n"
-                    f"event: {event_name}\n"
-                    f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
-                )
-                if event_name == "done":
-                    return
-            if closed and not pending:
-                data = {"job_id": job.id, "status": job.status, "error": job.error}
-                yield f"event: done\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
-                return
-
+    stream = _demo_stream(demo_payload) if demo_payload is not None else _real_stream(initial)
     return StreamingResponse(
-        stream(),
+        stream,
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
     )
 
 
-@app.get("/api/jobs/{job_id}")
-def job_result(job_id: str) -> JSONResponse:
-    job = _get_job(job_id)
-    if job is None:
-        raise HTTPException(status_code=404, detail="Job not found.")
-    with job.condition:
-        if not job.closed:
-            raise HTTPException(status_code=409, detail="Job is not finished yet.")
-        if job.status == "error":
-            return JSONResponse({"job_id": job.id, "status": "error", "error": job.error, "warnings": job.warnings})
-        return JSONResponse(job.result)
-
-
-@app.get("/api/jobs/{job_id}/report.md")
-def job_report(job_id: str) -> Response:
-    job = _get_job(job_id)
-    if job is None:
-        raise HTTPException(status_code=404, detail="Job not found.")
-    with job.condition:
-        if not job.closed:
-            raise HTTPException(status_code=409, detail="Job is not finished yet.")
-        if job.status == "error" or not job.result:
-            raise HTTPException(status_code=409, detail="Job failed; no report is available.")
-        markdown = job.result.get("report_markdown", "")
-    return Response(
-        content=markdown,
-        media_type="text/markdown; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="gitdefender-{job.id}.md"'},
-    )
-
-
 @app.get("/")
-def index() -> Response:
-    path = STATIC_DIR / "index.html"
+def index() -> FileResponse:
+    path = PUBLIC_DIR / "index.html"
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Frontend not found.")
     return FileResponse(path, media_type="text/html; charset=utf-8")
 
 
-if STATIC_DIR.is_dir():
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+# Local dev: serve public/index.html, public/style.css and public/app.js from public/.
+# On Vercel the same folder is served statically at the site root.
+if PUBLIC_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(PUBLIC_DIR), html=True), name="public")

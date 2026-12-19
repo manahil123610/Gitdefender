@@ -7,6 +7,7 @@ import sys
 import time
 from pathlib import Path
 
+from runtime_paths import remaining_time, temp_dir
 from state import GitState, TestResult, TraceEvent
 
 TIMEOUT_SECONDS = 60
@@ -52,6 +53,14 @@ def testing_node(state: GitState | dict) -> dict:
     returncode: int | None = None
     env = os.environ.copy()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["TMPDIR"] = env["TEMP"] = env["TMP"] = temp_dir()
+    timeout = TIMEOUT_SECONDS
+    left = remaining_time()
+    if left is not None:
+        if left <= 0:
+            timeout = 0.1
+        else:
+            timeout = max(0.1, min(timeout, left))
     try:
         completed = subprocess.run(
             [sys.executable, "-B", "-m", "pytest", "-q", "--tb=short", "-p", "no:cacheprovider"],
@@ -61,7 +70,7 @@ def testing_node(state: GitState | dict) -> dict:
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=TIMEOUT_SECONDS,
+            timeout=timeout,
         )
         returncode = completed.returncode
         output = (completed.stdout or "") + ("\n" + completed.stderr if completed.stderr else "")
