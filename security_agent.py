@@ -136,7 +136,8 @@ def _hit_findings(hits: list[dict], labels: dict[int, dict] | None) -> tuple[lis
     findings: list[Finding] = []
     false_positives = 0
     for index, hit in enumerate(hits):
-        base_message = f"{hit['test_id']} {hit['test_name']}: {hit['issue']}".strip()
+        issue = hit["issue"].rstrip(".").strip()
+        base_message = f"{hit['test_id']} {hit['test_name']}: {issue}" if issue else f"{hit['test_id']} {hit['test_name']}"
         if labels is None:
             confidence = 0.5
             message = base_message

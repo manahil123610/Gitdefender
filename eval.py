@@ -69,15 +69,21 @@ def _cell(value: object) -> str:
     return str(value).replace("|", "\\|").replace("\n", " ").strip()
 
 
-def render_results(rows: list[dict], graph_m: dict, base_m: dict, fallback_mode: bool) -> str:
+def render_results(
+    rows: list[dict], graph_m: dict, base_m: dict, fallback_mode: bool, total_cases: int
+) -> str:
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     mode = "fallback mode (LLM unavailable or invalid); LLM-backed results need a rerun" if fallback_mode else "LLM-backed"
+    case_line = (
+        f"- Cases: {len(rows)} of {total_cases} diffs from `eval_data/` "
+        f"({sum(1 for r in rows if r['label'] == 'vulnerable')} vulnerable, "
+        f"{sum(1 for r in rows if r['label'] == 'clean')} clean)"
+    )
     lines = [
         "# Gitdefender evaluation results",
         "",
         f"- Run: {now}",
-        f"- Cases: {len(rows)} diffs from `eval_data/` ({sum(1 for r in rows if r['label'] == 'vulnerable')} vulnerable, "
-        f"{sum(1 for r in rows if r['label'] == 'clean')} clean)",
+        case_line,
         f"- Mode: {mode}",
         "",
         "## Label provenance",
@@ -118,6 +124,14 @@ def render_results(rows: list[dict], graph_m: dict, base_m: dict, fallback_mode:
             f"{'vulnerable' if r['graph_pred'] else 'clean'} | {r['risk_score']} | {r['high_findings']} | "
             f"{r['rechecks']} | {_cell(r['graph_reason'])} | {'vulnerable' if r['base_pred'] else 'clean'} | {_cell(r['base_reason'])} |"
         )
+    partial_note = ""
+    if len(rows) < total_cases:
+        names = ", ".join(f"`{r['diff']}`" for r in rows)
+        partial_note = (
+            f"- Only {len(rows)} of the {total_cases} diffs in `eval_data/` were executed for this results file "
+            f"(selected with `--cases`): {names}. The remaining {total_cases - len(rows)} diffs were skipped to keep "
+            "the run time down; run `python eval.py` without `--cases` for the full set."
+        )
     lines += [
         "",
         "## Notes",
@@ -130,18 +144,30 @@ def render_results(rows: list[dict], graph_m: dict, base_m: dict, fallback_mode:
         f"- An LLM call can fail after retries; the graph then degrades to bandit-only findings at confidence 0.5 "
         f"and the baseline counts the diff as clean. Baseline LLM failures in this run: "
         f"{sum(1 for r in rows if r['base_failed'])} of {len(rows)}.",
-        "",
     ]
+    if partial_note:
+        lines.append(partial_note)
+    lines.append("")
     return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the Gitdefender evaluation on eval_data/.")
     parser.add_argument("--limit", type=int, default=0, help="only run the first N cases (debugging)")
+    parser.add_argument("--cases", default="", help="comma-separated diff file names from eval_data/ to run")
     args = parser.parse_args(argv)
 
     with LABELS_PATH.open(newline="", encoding="utf-8") as handle:
-        cases = list(csv.DictReader(handle))
+        all_cases = list(csv.DictReader(handle))
+    total_cases = len(all_cases)
+    cases = all_cases
+    if args.cases.strip():
+        wanted = [name.strip() for name in args.cases.split(",") if name.strip()]
+        known = {case["diff_file"] for case in all_cases}
+        unknown = [name for name in wanted if name not in known]
+        if unknown:
+            parser.error(f"unknown diff file(s) for --cases: {', '.join(unknown)}")
+        cases = [case for case in all_cases if case["diff_file"] in wanted]
     if args.limit and args.limit > 0:
         cases = cases[: args.limit]
 
@@ -185,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     graph_m = compute_metrics(rows, "graph_pred")
     base_m = compute_metrics(rows, "base_pred")
     fallback_mode = (not llm.is_configured()) or all(r["base_failed"] for r in rows)
-    results = render_results(rows, graph_m, base_m, fallback_mode)
+    results = render_results(rows, graph_m, base_m, fallback_mode, total_cases)
     RESULTS_PATH.write_text(results, encoding="utf-8")
 
     print("")
