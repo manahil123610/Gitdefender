@@ -172,29 +172,14 @@
         <desc id="agent-map-desc">Repository feeds Review, Security and Testing in parallel. They feed Risk. Risk can send low-confidence findings back to Security, then feeds Report. Nodes and connections animate only from live SSE events.</desc>
         <defs>
           <radialGradient id="mapNodeGlow" cx="50%" cy="50%" r="50%">
-            <stop offset="0" stop-color="#A3AD98" stop-opacity=".5"></stop>
-            <stop offset=".55" stop-color="#A3AD98" stop-opacity=".16"></stop>
+            <stop offset="0" stop-color="#A3AD98" stop-opacity=".34"></stop>
+            <stop offset=".55" stop-color="#A3AD98" stop-opacity=".12"></stop>
             <stop offset="1" stop-color="#A3AD98" stop-opacity="0"></stop>
           </radialGradient>
-          <radialGradient id="mapNodeGlowHot" cx="50%" cy="50%" r="50%">
-            <stop offset="0" stop-color="#D95B49" stop-opacity=".58"></stop>
-            <stop offset=".55" stop-color="#D95B49" stop-opacity=".18"></stop>
-            <stop offset="1" stop-color="#D95B49" stop-opacity="0"></stop>
-          </radialGradient>
-          <radialGradient id="mapCore" cx="35%" cy="28%" r="80%">
-            <stop offset="0" stop-color="#454A3F"></stop>
-            <stop offset=".55" stop-color="#2F322B"></stop>
-            <stop offset="1" stop-color="#22251F"></stop>
-          </radialGradient>
-          <radialGradient id="mapCoreHot" cx="35%" cy="28%" r="80%">
-            <stop offset="0" stop-color="#5A3D35"></stop>
-            <stop offset=".55" stop-color="#3B2E29"></stop>
-            <stop offset="1" stop-color="#27231F"></stop>
-          </radialGradient>
-          <radialGradient id="mapCoreDone" cx="35%" cy="28%" r="80%">
-            <stop offset="0" stop-color="#4B5445"></stop>
-            <stop offset=".55" stop-color="#353B32"></stop>
-            <stop offset="1" stop-color="#252822"></stop>
+          <radialGradient id="mapNodeGlowActive" cx="50%" cy="50%" r="50%">
+            <stop offset="0" stop-color="#C1C9B8" stop-opacity=".5"></stop>
+            <stop offset=".5" stop-color="#A3AD98" stop-opacity=".22"></stop>
+            <stop offset="1" stop-color="#A3AD98" stop-opacity="0"></stop>
           </radialGradient>
         </defs>
         <g class="map-grid" aria-hidden="true">
@@ -219,7 +204,8 @@
             <circle class="map-node-breathe" cx="90" cy="132" r="35"></circle>
             <circle class="map-node-orbit" cx="90" cy="132" r="32"></circle>
             <circle class="map-node-pulse" cx="90" cy="132" r="31"></circle>
-            <circle class="map-node-core" cx="90" cy="132" r="28" fill="url(#mapCore)"></circle>
+            <circle class="map-node-core" cx="90" cy="132" r="28" fill="#A3AD98"></circle>
+            <circle class="map-node-inner" cx="90" cy="132" r="25"></circle>
             <circle class="map-node-sheen" cx="82" cy="121" r="11"></circle>
             <text class="map-node-code" x="90" y="136" text-anchor="middle">RE</text>
             <circle class="map-node-status" cx="54" cy="182.5" r="2.6"></circle>
@@ -230,7 +216,8 @@
             <circle class="map-node-breathe" cx="310" cy="56" r="27"></circle>
             <circle class="map-node-orbit" cx="310" cy="56" r="25"></circle>
             <circle class="map-node-pulse" cx="310" cy="56" r="24"></circle>
-            <circle class="map-node-core" cx="310" cy="56" r="22" fill="url(#mapCore)"></circle>
+            <circle class="map-node-core" cx="310" cy="56" r="22" fill="#A3AD98"></circle>
+            <circle class="map-node-inner" cx="310" cy="56" r="19.5"></circle>
             <circle class="map-node-sheen" cx="304" cy="48" r="8.5"></circle>
             <text class="map-node-code" x="310" y="59.5" text-anchor="middle">RV</text>
             <circle class="map-node-status" cx="285" cy="91.5" r="2.6"></circle>
@@ -241,7 +228,8 @@
             <circle class="map-node-breathe" cx="310" cy="132" r="27"></circle>
             <circle class="map-node-orbit" cx="310" cy="132" r="25"></circle>
             <circle class="map-node-pulse" cx="310" cy="132" r="24"></circle>
-            <circle class="map-node-core" cx="310" cy="132" r="22" fill="url(#mapCore)"></circle>
+            <circle class="map-node-core" cx="310" cy="132" r="22" fill="#A3AD98"></circle>
+            <circle class="map-node-inner" cx="310" cy="132" r="19.5"></circle>
             <circle class="map-node-sheen" cx="304" cy="124" r="8.5"></circle>
             <text class="map-node-code" x="310" y="135.5" text-anchor="middle">SE</text>
             <circle class="map-node-status" cx="280" cy="167.5" r="2.6"></circle>
@@ -252,7 +240,8 @@
             <circle class="map-node-breathe" cx="310" cy="208" r="27"></circle>
             <circle class="map-node-orbit" cx="310" cy="208" r="25"></circle>
             <circle class="map-node-pulse" cx="310" cy="208" r="24"></circle>
-            <circle class="map-node-core" cx="310" cy="208" r="22" fill="url(#mapCore)"></circle>
+            <circle class="map-node-core" cx="310" cy="208" r="22" fill="#A3AD98"></circle>
+            <circle class="map-node-inner" cx="310" cy="208" r="19.5"></circle>
             <circle class="map-node-sheen" cx="304" cy="200" r="8.5"></circle>
             <text class="map-node-code" x="310" y="211.5" text-anchor="middle">TE</text>
             <circle class="map-node-status" cx="283" cy="243.5" r="2.6"></circle>
@@ -263,7 +252,8 @@
             <circle class="map-node-breathe" cx="630" cy="132" r="35"></circle>
             <circle class="map-node-orbit" cx="630" cy="132" r="32"></circle>
             <circle class="map-node-pulse" cx="630" cy="132" r="31"></circle>
-            <circle class="map-node-core" cx="630" cy="132" r="28" fill="url(#mapCore)"></circle>
+            <circle class="map-node-core" cx="630" cy="132" r="28" fill="#A3AD98"></circle>
+            <circle class="map-node-inner" cx="630" cy="132" r="25"></circle>
             <circle class="map-node-sheen" cx="622" cy="121" r="11"></circle>
             <text class="map-node-code" x="630" y="136" text-anchor="middle">RK</text>
             <circle class="map-node-status" cx="611" cy="182.5" r="2.6"></circle>
@@ -274,7 +264,8 @@
             <circle class="map-node-breathe" cx="900" cy="132" r="35"></circle>
             <circle class="map-node-orbit" cx="900" cy="132" r="32"></circle>
             <circle class="map-node-pulse" cx="900" cy="132" r="31"></circle>
-            <circle class="map-node-core" cx="900" cy="132" r="28" fill="url(#mapCore)"></circle>
+            <circle class="map-node-core" cx="900" cy="132" r="28" fill="#A3AD98"></circle>
+            <circle class="map-node-inner" cx="900" cy="132" r="25"></circle>
             <circle class="map-node-sheen" cx="892" cy="121" r="11"></circle>
             <text class="map-node-code" x="900" y="136" text-anchor="middle">RP</text>
             <circle class="map-node-status" cx="875" cy="182.5" r="2.6"></circle>

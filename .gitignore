@@ -6,3 +6,5 @@ __pycache__/
 .vercel/
 .vscode/
 opencode.json
+
+.env
