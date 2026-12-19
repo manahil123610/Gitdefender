@@ -3,120 +3,507 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gitdefender</title>
-<meta name="description" content="Multi-agent pull request review workbench.">
+<title>GitDefender — Multi-agent pull request intelligence</title>
+<meta name="description" content="GitDefender reviews pull requests with six specialist agents: repository, security, review, testing, risk and report.">
+<meta name="theme-color" content="#F4F1EA">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 </head>
-<body>
-<header class="topbar">
-  <h1 class="wordmark">Gitdefender</h1>
-  <p class="topbar-note">Multi-agent pull request review</p>
-</header>
+<body id="top">
+<div class="page-atmosphere" aria-hidden="true">
+  <span class="atmosphere-sage"></span>
+</div>
 
-<main class="page">
-  <section class="input-strip" aria-label="Analyze a pull request">
-    <form id="analyze-form" class="input-row" novalidate>
-      <label class="visually-hidden" for="pr-url">Pull request URL</label>
-      <input id="pr-url" name="pr_url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://github.com/owner/repo/pull/123" aria-describedby="execution-note">
-      <button id="analyze-btn" class="btn btn-primary" type="submit">Analyze</button>
-      <button id="upload-btn" class="btn btn-secondary" type="button">Upload .diff</button>
-      <input id="diff-file" class="visually-hidden" type="file" accept=".diff" tabindex="-1" aria-hidden="true">
-      <button id="demo-btn" class="btn btn-text" type="button">Load demo</button>
-    </form>
-    <p id="execution-note" class="execution-note">Tests run only for the built-in demo. Code from submitted pull requests is never executed.</p>
-    <p id="demo-note" class="demo-note" hidden></p>
-    <div id="status-region" class="status-region" role="status" aria-live="polite"></div>
-  </section>
+<header class="site-header">
+  <div class="nav-shell">
+    <a class="brand" href="#overview" aria-label="GitDefender home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 36 36" fill="none">
+          <circle cx="18" cy="18" r="14.5" stroke="currentColor" stroke-opacity=".22"></circle>
+          <path d="M18 5.5 28 11v7.2c0 6.2-4.2 10.2-10 12.3-5.8-2.1-10-6.1-10-12.3V11L18 5.5Z" stroke="currentColor" stroke-width="1.5"></path>
+          <path d="m12.6 18.2 3.5 3.4 7.2-7.3" stroke="#E0482F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+        </svg>
+      </span>
+      <span class="brand-name">Git<strong>Defender</strong></span>
+    </a>
 
-  <div class="workbench">
-    <nav class="panel files-panel" aria-labelledby="files-heading">
-      <h2 id="files-heading" class="panel-heading">Files</h2>
-      <ul id="file-list" class="file-list" role="listbox" aria-labelledby="files-heading"></ul>
-      <p id="files-empty" class="empty-note">No files yet.</p>
+    <nav class="primary-nav" aria-label="Primary navigation">
+      <a class="nav-link is-active" href="#overview" data-nav="overview">Overview</a>
+      <a class="nav-link" href="#agents" data-nav="agents">Agents</a>
+      <a class="nav-link" href="#workspace" data-nav="workspace">Workspace</a>
+      <a class="nav-link" href="#review-report" data-nav="report">Report</a>
     </nav>
 
-    <section class="panel diff-panel" aria-labelledby="diff-heading">
-      <div class="diff-head">
-        <h2 id="diff-heading" class="panel-heading">Diff</h2>
-        <span id="diff-file-name" class="diff-file-name"></span>
-      </div>
-      <div id="empty-state" class="empty-state">
-        <p class="empty-lead">Paste a pull request URL, upload a .diff, or load the demo.</p>
-        <figure class="flow-figure">
-          <svg viewBox="0 0 540 168" role="img" aria-labelledby="flow-title flow-desc">
-            <title id="flow-title">Agent flow</title>
-            <desc id="flow-desc">Repo feeds Review, Security and Testing in parallel. They feed Risk. Risk sends low-confidence findings back to Security for one re-check, then feeds Report.</desc>
-            <defs>
-              <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0 0 L8 4 L0 8 Z" fill="#6B675F"></path>
-              </marker>
-            </defs>
-            <g fill="#FBFAF7" stroke="#D8D3C8" stroke-width="1">
-              <rect x="8" y="64" width="66" height="36" rx="2"></rect>
-              <rect x="110" y="10" width="80" height="28" rx="2"></rect>
-              <rect x="110" y="68" width="80" height="28" rx="2"></rect>
-              <rect x="110" y="126" width="80" height="28" rx="2"></rect>
-              <rect x="250" y="64" width="64" height="36" rx="2"></rect>
-              <rect x="388" y="64" width="76" height="36" rx="2"></rect>
-            </g>
-            <g fill="none" stroke="#6B675F" stroke-width="1.2" marker-end="url(#arrow)">
-              <path d="M74 78 H90 V24 H108"></path>
-              <path d="M74 82 H108"></path>
-              <path d="M74 86 H90 V140 H108"></path>
-              <path d="M190 24 H222 V78 H248"></path>
-              <path d="M190 82 H248"></path>
-              <path d="M190 140 H222 V86 H248"></path>
-              <path d="M314 82 H386"></path>
-              <path d="M282 64 V26 H176 V66"></path>
-            </g>
-            <g fill="#1C1B19" font-family="IBM Plex Mono, ui-monospace, Consolas, monospace" font-size="11" text-anchor="middle">
-              <text x="41" y="86">Repo</text>
-              <text x="150" y="28">Review</text>
-              <text x="150" y="86">Security</text>
-              <text x="150" y="144">Testing</text>
-              <text x="282" y="86">Risk</text>
-              <text x="426" y="86">Report</text>
-            </g>
-            <text x="229" y="19" fill="#6B675F" font-family="IBM Plex Mono, ui-monospace, Consolas, monospace" font-size="11" text-anchor="middle">re-check 1</text>
-          </svg>
-        </figure>
-      </div>
-      <div id="diff-view" class="diff-scroll" hidden></div>
-    </section>
+    <div class="nav-state" id="system-state" data-state="idle" role="status" aria-live="polite">
+      <span class="state-dot" aria-hidden="true"></span>
+      <span id="system-state-text">Ready</span>
+    </div>
+  </div>
+</header>
 
-    <aside class="side-panel" aria-label="Risk and agent trace">
-      <section id="risk-section" class="panel risk-panel" aria-labelledby="risk-heading">
-        <h2 id="risk-heading" class="panel-heading">Risk</h2>
-        <div class="score-row">
-          <span id="score-value" class="score-value" aria-label="Risk score not available yet">&mdash;</span>
-          <span class="score-max">/100</span>
-          <span id="score-label" class="score-label">No analysis yet</span>
+<main>
+  <section id="overview" class="hero section-shell reveal">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="eyebrow-rule" aria-hidden="true"></span>Multi-agent code intelligence</p>
+      <h1>Review every pull request with <em>six specialists.</em></h1>
+      <p class="hero-lede">GitDefender reads the diff, inspects security, reviews the logic, runs the demo tests, scores the risk and writes the report — all in one live, streamed analysis.</p>
+
+      <div class="analysis-console">
+        <form id="analyze-form" class="input-row" novalidate>
+          <label class="visually-hidden" for="pr-url">Pull request URL</label>
+          <div class="url-field">
+            <svg class="url-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M9 15 15 9M7.5 10.5l-2 2a3.5 3.5 0 0 0 5 5l2-2M16.5 13.5l2-2a3.5 3.5 0 0 0-5-5l-2 2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path>
+            </svg>
+            <input id="pr-url" name="pr_url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://github.com/owner/repo/pull/123" aria-describedby="execution-note">
+          </div>
+          <button id="analyze-btn" class="btn btn-primary magnetic" type="submit">
+            <span id="analyze-btn-label">Analyze</span>
+            <span class="btn-spinner" aria-hidden="true"></span>
+          </button>
+        </form>
+
+        <div class="console-actions">
+          <button id="upload-btn" class="btn btn-quiet magnetic" type="button">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            Upload .diff
+          </button>
+          <input id="diff-file" class="visually-hidden" type="file" accept=".diff" tabindex="-1" aria-hidden="true">
+          <button id="demo-btn" class="btn btn-quiet magnetic" type="button">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 5.5v13l10-6.5-10-6.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"></path><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2.5 4"></circle></svg>
+            Load demo
+          </button>
+          <span class="console-hint"><span class="console-hint-dot" aria-hidden="true"></span>SSE stream · submitted code is never executed</span>
         </div>
-        <ul id="breakdown" class="breakdown" aria-label="Risk score breakdown"></ul>
+
+        <p id="execution-note" class="execution-note">Tests run only for the built-in demo. Code from submitted pull requests is never executed.</p>
+        <p id="demo-note" class="demo-note" hidden></p>
+        <div id="status-region" class="status-region" role="status" aria-live="polite"></div>
+      </div>
+
+      <div class="hero-trust" aria-label="Product characteristics">
+        <span><i aria-hidden="true"></i>GitHub PR or local diff</span>
+        <span><i aria-hidden="true"></i>Live agent trace</span>
+        <span><i aria-hidden="true"></i>Zero submitted code execution</span>
+      </div>
+    </div>
+
+    <div class="hero-visual" id="hero-visual" aria-hidden="true">
+      <div class="orb-stage">
+        <span class="orb-aura"></span>
+        <span class="orb-ring orb-ring-a"></span>
+        <span class="orb-ring orb-ring-b"></span>
+        <span class="orb-ring orb-ring-c"></span>
+        <div class="orb-core">
+          <svg class="orb-network" viewBox="0 0 360 360" fill="none">
+            <defs>
+              <radialGradient id="orbFill" cx="38%" cy="32%" r="72%">
+                <stop offset="0" stop-color="#7F9672"></stop>
+                <stop offset=".58" stop-color="#55694F"></stop>
+                <stop offset="1" stop-color="#2B382C"></stop>
+              </radialGradient>
+              <linearGradient id="orbLine" x1="60" y1="60" x2="300" y2="300" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#E4EAD9" stop-opacity=".28"></stop>
+                <stop offset="1" stop-color="#E0482F" stop-opacity=".7"></stop>
+              </linearGradient>
+            </defs>
+            <circle cx="180" cy="180" r="142" fill="url(#orbFill)" opacity=".55"></circle>
+            <circle cx="180" cy="180" r="124" stroke="#E4EAD9" stroke-opacity=".2" stroke-dasharray="1 7"></circle>
+            <g class="orb-links" stroke="url(#orbLine)" stroke-width="1.1" stroke-opacity=".7">
+              <path d="M180 66 89 126l35 89 102 29 56-76-37-84-65-18Z"></path>
+              <path d="M180 66v178M89 126l137 118M226 148 89 126M124 215l158-149M226 148l-56 137"></path>
+              <path d="M180 180 180 66M180 180l-91-54M180 180l46-32M180 180l-56 35M180 180l102 29M180 180l56-76"></path>
+            </g>
+            <g class="orb-nodes">
+              <circle class="orb-node orb-node-a" cx="180" cy="66" r="5"></circle>
+              <circle class="orb-node orb-node-b" cx="89" cy="126" r="4"></circle>
+              <circle class="orb-node orb-node-c" cx="124" cy="215" r="4"></circle>
+              <circle class="orb-node orb-node-d" cx="226" cy="244" r="4.5"></circle>
+              <circle class="orb-node orb-node-e" cx="282" cy="168" r="4"></circle>
+              <circle class="orb-node orb-node-f" cx="226" cy="148" r="4.5"></circle>
+              <circle class="orb-node orb-node-g" cx="180" cy="180" r="8"></circle>
+            </g>
+          </svg>
+          <span class="orb-core-mark" aria-hidden="true">GD</span>
+        </div>
+        <span class="orb-label orb-label-top"><span class="orb-label-dot"></span>6 agents connected</span>
+        <span class="orb-label orb-label-bottom">one shared context</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="signal-bar section-shell reveal" aria-label="Agent overview">
+    <span class="signal-bar-label">The review graph</span>
+    <div class="signal-track">
+      <span>Repository</span><i aria-hidden="true"></i>
+      <span>Review</span><i aria-hidden="true"></i>
+      <span>Security</span><i aria-hidden="true"></i>
+      <span>Testing</span><i aria-hidden="true"></i>
+      <span>Risk</span><i aria-hidden="true"></i>
+      <span>Report</span>
+    </div>
+    <span class="signal-bar-note">parallel where it matters</span>
+  </section>
+
+  <section id="agents" class="agents-section section-shell reveal">
+    <header class="section-heading">
+      <div>
+        <p class="eyebrow"><span class="eyebrow-rule" aria-hidden="true"></span>Agent command center</p>
+        <h2>Six specialists, one shared context.</h2>
+      </div>
+      <div class="section-heading-side">
+        <p>Every state below is driven by the live SSE trace. No simulated progress, no invented activity.</p>
+        <div class="live-badge" id="agent-live-indicator" data-state="idle">
+          <span class="live-badge-dot" aria-hidden="true"></span>
+          <span id="agent-live-text">Ready</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="agent-map-shell">
+      <div class="agent-map-caption">
+        <span>Live execution graph</span>
+        <span id="agent-map-note">Waiting for an analysis</span>
+      </div>
+      <svg class="agent-map" id="agent-map" viewBox="0 0 1000 270" role="img" aria-labelledby="agent-map-title agent-map-desc">
+        <title id="agent-map-title">GitDefender agent workflow</title>
+        <desc id="agent-map-desc">Repository feeds Review, Security and Testing in parallel. They feed Risk. Risk can send low-confidence findings back to Security, then feeds Report. Nodes and connections animate only from live SSE events.</desc>
+        <defs>
+          <radialGradient id="mapNodeGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0" stop-color="#A3AD98" stop-opacity=".5"></stop>
+            <stop offset=".55" stop-color="#A3AD98" stop-opacity=".16"></stop>
+            <stop offset="1" stop-color="#A3AD98" stop-opacity="0"></stop>
+          </radialGradient>
+          <radialGradient id="mapNodeGlowHot" cx="50%" cy="50%" r="50%">
+            <stop offset="0" stop-color="#D95B49" stop-opacity=".58"></stop>
+            <stop offset=".55" stop-color="#D95B49" stop-opacity=".18"></stop>
+            <stop offset="1" stop-color="#D95B49" stop-opacity="0"></stop>
+          </radialGradient>
+          <radialGradient id="mapCore" cx="35%" cy="28%" r="80%">
+            <stop offset="0" stop-color="#454A3F"></stop>
+            <stop offset=".55" stop-color="#2F322B"></stop>
+            <stop offset="1" stop-color="#22251F"></stop>
+          </radialGradient>
+          <radialGradient id="mapCoreHot" cx="35%" cy="28%" r="80%">
+            <stop offset="0" stop-color="#5A3D35"></stop>
+            <stop offset=".55" stop-color="#3B2E29"></stop>
+            <stop offset="1" stop-color="#27231F"></stop>
+          </radialGradient>
+          <radialGradient id="mapCoreDone" cx="35%" cy="28%" r="80%">
+            <stop offset="0" stop-color="#4B5445"></stop>
+            <stop offset=".55" stop-color="#353B32"></stop>
+            <stop offset="1" stop-color="#252822"></stop>
+          </radialGradient>
+        </defs>
+        <g class="map-grid" aria-hidden="true">
+          <path d="M0 56h1000M0 132h1000M0 208h1000"></path>
+          <path d="M90 0v270M310 0v270M630 0v270M900 0v270"></path>
+        </g>
+        <g class="map-links">
+          <path id="map-path-repo-review" class="map-link" data-map-link="repo-review" data-target="review" d="M90 132C185 132 215 56 310 56"></path>
+          <path id="map-path-repo-security" class="map-link" data-map-link="repo-security" data-target="security" d="M90 132C170 118 230 146 310 132"></path>
+          <path id="map-path-repo-testing" class="map-link" data-map-link="repo-testing" data-target="testing" d="M90 132C185 132 215 208 310 208"></path>
+          <path id="map-path-review-risk" class="map-link" data-map-link="review-risk" data-target="risk" d="M310 56C430 56 500 104 630 132"></path>
+          <path id="map-path-security-risk" class="map-link" data-map-link="security-risk" data-target="risk" d="M310 132C430 120 510 144 630 132"></path>
+          <path id="map-path-testing-risk" class="map-link" data-map-link="testing-risk" data-target="risk" d="M310 208C430 208 500 160 630 132"></path>
+          <path id="map-path-risk-report" class="map-link" data-map-link="risk-report" data-target="report" d="M630 132C730 120 800 144 900 132"></path>
+          <path id="map-path-recheck" class="map-link map-recheck" data-map-link="recheck" data-target="security" d="M630 132C610 38 370 38 310 132"></path>
+          <text class="map-recheck-label" x="485" y="48" text-anchor="middle">re-check 1</text>
+        </g>
+        <g class="map-particles" aria-hidden="true"></g>
+        <g class="map-nodes">
+          <g class="map-node" data-map-agent="repo">
+            <circle class="map-node-glow" cx="90" cy="132" r="56" fill="url(#mapNodeGlow)"></circle>
+            <circle class="map-node-breathe" cx="90" cy="132" r="35"></circle>
+            <circle class="map-node-orbit" cx="90" cy="132" r="32"></circle>
+            <circle class="map-node-pulse" cx="90" cy="132" r="31"></circle>
+            <circle class="map-node-core" cx="90" cy="132" r="28" fill="url(#mapCore)"></circle>
+            <circle class="map-node-sheen" cx="82" cy="121" r="11"></circle>
+            <text class="map-node-code" x="90" y="136" text-anchor="middle">RE</text>
+            <circle class="map-node-status" cx="54" cy="182.5" r="2.6"></circle>
+            <text class="map-node-label" x="90" y="186" text-anchor="middle">REPOSITORY</text>
+          </g>
+          <g class="map-node" data-map-agent="review">
+            <circle class="map-node-glow" cx="310" cy="56" r="40" fill="url(#mapNodeGlow)"></circle>
+            <circle class="map-node-breathe" cx="310" cy="56" r="27"></circle>
+            <circle class="map-node-orbit" cx="310" cy="56" r="25"></circle>
+            <circle class="map-node-pulse" cx="310" cy="56" r="24"></circle>
+            <circle class="map-node-core" cx="310" cy="56" r="22" fill="url(#mapCore)"></circle>
+            <circle class="map-node-sheen" cx="304" cy="48" r="8.5"></circle>
+            <text class="map-node-code" x="310" y="59.5" text-anchor="middle">RV</text>
+            <circle class="map-node-status" cx="285" cy="91.5" r="2.6"></circle>
+            <text class="map-node-label" x="310" y="95" text-anchor="middle">REVIEW</text>
+          </g>
+          <g class="map-node" data-map-agent="security">
+            <circle class="map-node-glow" cx="310" cy="132" r="40" fill="url(#mapNodeGlow)"></circle>
+            <circle class="map-node-breathe" cx="310" cy="132" r="27"></circle>
+            <circle class="map-node-orbit" cx="310" cy="132" r="25"></circle>
+            <circle class="map-node-pulse" cx="310" cy="132" r="24"></circle>
+            <circle class="map-node-core" cx="310" cy="132" r="22" fill="url(#mapCore)"></circle>
+            <circle class="map-node-sheen" cx="304" cy="124" r="8.5"></circle>
+            <text class="map-node-code" x="310" y="135.5" text-anchor="middle">SE</text>
+            <circle class="map-node-status" cx="280" cy="167.5" r="2.6"></circle>
+            <text class="map-node-label" x="310" y="171" text-anchor="middle">SECURITY</text>
+          </g>
+          <g class="map-node" data-map-agent="testing">
+            <circle class="map-node-glow" cx="310" cy="208" r="40" fill="url(#mapNodeGlow)"></circle>
+            <circle class="map-node-breathe" cx="310" cy="208" r="27"></circle>
+            <circle class="map-node-orbit" cx="310" cy="208" r="25"></circle>
+            <circle class="map-node-pulse" cx="310" cy="208" r="24"></circle>
+            <circle class="map-node-core" cx="310" cy="208" r="22" fill="url(#mapCore)"></circle>
+            <circle class="map-node-sheen" cx="304" cy="200" r="8.5"></circle>
+            <text class="map-node-code" x="310" y="211.5" text-anchor="middle">TE</text>
+            <circle class="map-node-status" cx="283" cy="243.5" r="2.6"></circle>
+            <text class="map-node-label" x="310" y="247" text-anchor="middle">TESTING</text>
+          </g>
+          <g class="map-node" data-map-agent="risk">
+            <circle class="map-node-glow" cx="630" cy="132" r="56" fill="url(#mapNodeGlow)"></circle>
+            <circle class="map-node-breathe" cx="630" cy="132" r="35"></circle>
+            <circle class="map-node-orbit" cx="630" cy="132" r="32"></circle>
+            <circle class="map-node-pulse" cx="630" cy="132" r="31"></circle>
+            <circle class="map-node-core" cx="630" cy="132" r="28" fill="url(#mapCore)"></circle>
+            <circle class="map-node-sheen" cx="622" cy="121" r="11"></circle>
+            <text class="map-node-code" x="630" y="136" text-anchor="middle">RK</text>
+            <circle class="map-node-status" cx="611" cy="182.5" r="2.6"></circle>
+            <text class="map-node-label" x="630" y="186" text-anchor="middle">RISK</text>
+          </g>
+          <g class="map-node" data-map-agent="report">
+            <circle class="map-node-glow" cx="900" cy="132" r="56" fill="url(#mapNodeGlow)"></circle>
+            <circle class="map-node-breathe" cx="900" cy="132" r="35"></circle>
+            <circle class="map-node-orbit" cx="900" cy="132" r="32"></circle>
+            <circle class="map-node-pulse" cx="900" cy="132" r="31"></circle>
+            <circle class="map-node-core" cx="900" cy="132" r="28" fill="url(#mapCore)"></circle>
+            <circle class="map-node-sheen" cx="892" cy="121" r="11"></circle>
+            <text class="map-node-code" x="900" y="136" text-anchor="middle">RP</text>
+            <circle class="map-node-status" cx="875" cy="182.5" r="2.6"></circle>
+            <text class="map-node-label" x="900" y="186" text-anchor="middle">REPORT</text>
+          </g>
+        </g>
+      </svg>
+    </div>
+
+    <div class="agent-grid" id="agent-grid">
+      <article class="agent-card magnetic" data-agent="repo" data-state="idle">
+        <div class="agent-card-head">
+          <span class="agent-index">01</span>
+          <span class="agent-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4H19v15H7.5A2.5 2.5 0 0 0 5 21.5v-15Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path><path d="M5 18.5A2.5 2.5 0 0 1 7.5 16H19M9 8h6M9 11h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>
+          </span>
+          <span class="agent-status" data-agent-status><span class="agent-status-dot" aria-hidden="true"></span><span data-agent-status-text>Queued</span></span>
+        </div>
+        <h3>Repository Agent</h3>
+        <p class="agent-role">Fetches the pull request diff and maps every changed file into the shared context.</p>
+        <div class="agent-progress" aria-hidden="true"><span></span></div>
+        <details class="agent-output">
+          <summary><span>Live output</span><span class="agent-event-count" data-agent-count>0 events</span></summary>
+          <ol class="agent-events" data-agent-events><li class="agent-event-empty">No events yet.</li></ol>
+        </details>
+      </article>
+
+      <article class="agent-card magnetic" data-agent="review" data-state="idle">
+        <div class="agent-card-head">
+          <span class="agent-index">02</span>
+          <span class="agent-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M3.5 12s3.1-5 8.5-5 8.5 5 8.5 5-3.1 5-8.5 5-8.5-5-8.5-5Z" stroke="currentColor" stroke-width="1.5"></path><circle cx="12" cy="12" r="2.5" stroke="currentColor" stroke-width="1.5"></circle><path d="m17.5 5.5 1-2M6.5 5.5l-1-2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>
+          </span>
+          <span class="agent-status" data-agent-status><span class="agent-status-dot" aria-hidden="true"></span><span data-agent-status-text>Queued</span></span>
+        </div>
+        <h3>Review Agent</h3>
+        <p class="agent-role">Reads the added lines for bugs, unsafe patterns and missing error handling.</p>
+        <div class="agent-progress" aria-hidden="true"><span></span></div>
+        <details class="agent-output">
+          <summary><span>Live output</span><span class="agent-event-count" data-agent-count>0 events</span></summary>
+          <ol class="agent-events" data-agent-events><li class="agent-event-empty">No events yet.</li></ol>
+        </details>
+      </article>
+
+      <article class="agent-card magnetic" data-agent="security" data-state="idle">
+        <div class="agent-card-head">
+          <span class="agent-index">03</span>
+          <span class="agent-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M12 3.5 20 6.7v5.1c0 4.6-3.2 7.7-8 9.2-4.8-1.5-8-4.6-8-9.2V6.7L12 3.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path><path d="m8.8 12 2.2 2.2 4.4-4.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          </span>
+          <span class="agent-status" data-agent-status><span class="agent-status-dot" aria-hidden="true"></span><span data-agent-status-text>Queued</span></span>
+        </div>
+        <h3>Security Agent</h3>
+        <p class="agent-role">Runs bandit, scans for secrets and triages every hit with the model. Re-checks low-confidence findings once.</p>
+        <div class="agent-progress" aria-hidden="true"><span></span></div>
+        <details class="agent-output">
+          <summary><span>Live output</span><span class="agent-event-count" data-agent-count>0 events</span></summary>
+          <ol class="agent-events" data-agent-events><li class="agent-event-empty">No events yet.</li></ol>
+        </details>
+      </article>
+
+      <article class="agent-card magnetic" data-agent="testing" data-state="idle">
+        <div class="agent-card-head">
+          <span class="agent-index">04</span>
+          <span class="agent-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M9 4h6M10 4v5l-4.5 7.5A2.2 2.2 0 0 0 7.4 20h9.2a2.2 2.2 0 0 0 1.9-3.5L14 9V4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8 15h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path><circle cx="10.5" cy="17.2" r=".8" fill="currentColor"></circle></svg>
+          </span>
+          <span class="agent-status" data-agent-status><span class="agent-status-dot" aria-hidden="true"></span><span data-agent-status-text>Queued</span></span>
+        </div>
+        <h3>Testing Agent</h3>
+        <p class="agent-role">Runs the built-in demo tests with pytest. Submitted pull request code is never executed.</p>
+        <div class="agent-progress" aria-hidden="true"><span></span></div>
+        <details class="agent-output">
+          <summary><span>Live output</span><span class="agent-event-count" data-agent-count>0 events</span></summary>
+          <ol class="agent-events" data-agent-events><li class="agent-event-empty">No events yet.</li></ol>
+        </details>
+      </article>
+
+      <article class="agent-card magnetic" data-agent="risk" data-state="idle">
+        <div class="agent-card-head">
+          <span class="agent-index">05</span>
+          <span class="agent-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M4 17a8 8 0 1 1 16 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path><path d="M12 17 16 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path><circle cx="12" cy="17" r="1.5" fill="currentColor"></circle><path d="M5.5 13.5 7 14M18.5 13.5 17 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>
+          </span>
+          <span class="agent-status" data-agent-status><span class="agent-status-dot" aria-hidden="true"></span><span data-agent-status-text>Queued</span></span>
+        </div>
+        <h3>Risk Agent</h3>
+        <p class="agent-role">Weighs finding severity, sensitive files, test coverage and diff size into a transparent 0–100 score.</p>
+        <div class="agent-progress" aria-hidden="true"><span></span></div>
+        <details class="agent-output">
+          <summary><span>Live output</span><span class="agent-event-count" data-agent-count>0 events</span></summary>
+          <ol class="agent-events" data-agent-events><li class="agent-event-empty">No events yet.</li></ol>
+        </details>
+      </article>
+
+      <article class="agent-card magnetic" data-agent="report" data-state="idle">
+        <div class="agent-card-head">
+          <span class="agent-index">06</span>
+          <span class="agent-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M6 3.5h8l4 4v13H6v-17Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path><path d="M14 3.5v4h4M9 12h6M9 15h6M9 18h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>
+          </span>
+          <span class="agent-status" data-agent-status><span class="agent-status-dot" aria-hidden="true"></span><span data-agent-status-text>Queued</span></span>
+        </div>
+        <h3>Report Agent</h3>
+        <p class="agent-role">Turns the scored findings, test result and agent trace into the final Markdown review.</p>
+        <div class="agent-progress" aria-hidden="true"><span></span></div>
+        <details class="agent-output">
+          <summary><span>Live output</span><span class="agent-event-count" data-agent-count>0 events</span></summary>
+          <ol class="agent-events" data-agent-events><li class="agent-event-empty">No events yet.</li></ol>
+        </details>
+      </article>
+    </div>
+  </section>
+
+  <section id="workspace" class="workspace-section section-shell reveal">
+    <header class="section-heading">
+      <div>
+        <p class="eyebrow"><span class="eyebrow-rule" aria-hidden="true"></span>Analysis workspace</p>
+        <h2>Read the change, then read the risk.</h2>
+      </div>
+      <div class="section-heading-side">
+        <p>The same stream that drives the command center renders the repository, diff, findings and score.</p>
+      </div>
+    </header>
+
+    <div class="workbench">
+      <section class="panel files-panel" aria-labelledby="files-heading">
+        <div class="panel-topline"><span class="panel-kicker">Repository</span><span class="panel-count" id="files-count">0</span></div>
+        <h2 id="files-heading" class="panel-heading">Changed files</h2>
+        <dl class="repo-facts">
+          <div><dt>Source</dt><dd id="repo-source">Awaiting input</dd></div>
+          <div><dt>Change</dt><dd id="repo-stats">—</dd></div>
+        </dl>
+        <ul id="file-list" class="file-list" role="listbox" aria-labelledby="files-heading"></ul>
+        <p id="files-empty" class="empty-note">No files yet.</p>
       </section>
 
-      <section id="trace-section" class="panel trace-panel" aria-labelledby="trace-heading">
-        <details id="trace-details" class="trace-details" open>
-          <summary class="trace-toggle"><span id="trace-heading" class="panel-heading" role="heading" aria-level="2">Agent trace</span></summary>
+      <section class="panel diff-panel" aria-labelledby="diff-heading">
+        <div class="diff-head">
+          <div><span class="panel-kicker">Code diff</span><h2 id="diff-heading" class="panel-heading">Unified diff</h2></div>
+          <span id="diff-file-name" class="diff-file-name"></span>
+        </div>
+        <div class="diff-toolbar"><span>Syntax aware</span><span>line-accurate findings</span></div>
+        <div id="empty-state" class="empty-state">
+          <div class="empty-mark" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="24" stroke="currentColor" stroke-opacity=".18" stroke-dasharray="2 5"></circle><path d="M22 25h20M22 32h13M22 39h17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path><circle cx="47" cy="19" r="3" fill="#E0482F"></circle></svg>
+          </div>
+          <p class="empty-lead">Paste a pull request URL, upload a .diff, or load the demo.</p>
+          <p class="empty-sub">The diff, findings and score will appear here as the agents finish.</p>
+        </div>
+        <div id="diff-view" class="diff-scroll" hidden></div>
+      </section>
+
+      <aside class="side-panel" aria-label="Risk and execution log">
+        <section id="risk-section" class="panel risk-panel" aria-labelledby="risk-heading" data-risk="idle">
+          <div class="panel-topline"><span class="panel-kicker">Risk assessment</span><span id="risk-status" class="risk-chip">Awaiting</span></div>
+          <h2 id="risk-heading" class="panel-heading">Risk score</h2>
+          <div class="score-wrap">
+            <div class="score-dial" aria-hidden="true">
+              <svg viewBox="0 0 120 120">
+                <circle class="score-track" cx="60" cy="60" r="52"></circle>
+                <circle id="score-arc" class="score-arc" cx="60" cy="60" r="52"></circle>
+              </svg>
+              <div class="score-center">
+                <span id="score-value" class="score-value" aria-label="Risk score not available yet">&mdash;</span>
+                <span class="score-max">/100</span>
+              </div>
+            </div>
+            <div class="score-copy">
+              <span id="score-label" class="score-label">No analysis yet</span>
+              <p class="score-hint">Weighted by findings, sensitive code, tests and diff size.</p>
+            </div>
+          </div>
+          <ul id="breakdown" class="breakdown" aria-label="Risk score breakdown"></ul>
+        </section>
+
+        <section id="trace-section" class="panel trace-panel" aria-labelledby="trace-heading">
+          <div class="panel-topline"><span class="panel-kicker">Execution log</span><span class="panel-count" id="trace-count">0</span></div>
+          <h2 id="trace-heading" class="panel-heading">Agent timeline</h2>
           <div id="trace-region" aria-live="polite" aria-atomic="false">
             <ol id="trace-list" class="trace-list"></ol>
             <p id="trace-empty" class="empty-note">No events yet.</p>
           </div>
-        </details>
-        <div class="report-links">
-          <a id="download-report" class="download-link" href="#" hidden>Download report (.md)</a>
+        </section>
+      </aside>
+    </div>
+  </section>
+
+  <section id="review-report" class="review-section section-shell reveal">
+    <header class="section-heading">
+      <div>
+        <p class="eyebrow"><span class="eyebrow-rule" aria-hidden="true"></span>Evidence &amp; output</p>
+        <h2>Findings with a final point of view.</h2>
+      </div>
+      <div class="section-heading-side">
+        <p>Critical findings stay visible. The full Markdown report is ready to download.</p>
+      </div>
+    </header>
+
+    <div class="review-grid">
+      <section class="panel findings-panel" aria-labelledby="findings-heading">
+        <div class="panel-topline"><span class="panel-kicker">Security findings</span><span class="panel-count" id="findings-count">0</span></div>
+        <h2 id="findings-heading" class="panel-heading">What needs attention</h2>
+        <div id="findings-list" class="findings-list"></div>
+        <p id="findings-empty" class="empty-note">No findings yet.</p>
+      </section>
+
+      <section class="panel report-panel" aria-labelledby="report-heading">
+        <div class="report-head">
+          <div><span class="panel-kicker">Final review</span><h2 id="report-heading" class="panel-heading">Markdown report</h2></div>
+          <a id="download-report" class="download-link" href="#" hidden>Download .md
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          </a>
         </div>
+        <p id="report-empty" class="empty-note">Run an analysis to generate the final review report.</p>
         <details id="full-report" class="full-report" hidden>
-          <summary>Full report</summary>
+          <summary>Open full report</summary>
           <pre id="full-report-text" class="full-report-text" tabindex="0"></pre>
         </details>
       </section>
-    </aside>
-  </div>
+    </div>
+  </section>
 </main>
+
+<footer class="site-footer">
+  <span class="footer-mark">GitDefender</span>
+  <span>Six agents. One review. No submitted code executed.</span>
+  <a href="#overview">Back to top</a>
+</footer>
 
 <script src="/app.js" defer></script>
 </body>
