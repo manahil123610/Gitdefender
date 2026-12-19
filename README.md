@@ -1,6 +1,6 @@
 # Gitdefender
 
-Multi-agent risk analysis for pull request diffs. A local diff file or a GitHub PR URL goes in; a Markdown report with findings, test status, an agent trace and a 0 to 100 risk score comes out.
+Multi-agent risk analysis for pull request diffs. A local diff file, a `.diff` upload or a GitHub PR URL goes in; a Markdown report with findings, test status, an agent trace and a 0 to 100 risk score comes out. Interfaces: CLI (`main.py`), Streamlit app (`app.py`), and a FastAPI backend with a static web review workbench (`api.py`, `static/`).
 
 ## Setup
 
@@ -40,6 +40,8 @@ Shared state is `GitState` in `state.py`. Every agent appends a trace event `(ag
 | `main.py` | CLI entry point. |
 | `app.py` | Streamlit UI. |
 | `eval.py` | Evaluation against `eval_data/`, writes `results.md`. |
+| `api.py` | FastAPI backend: background analysis jobs, per-agent SSE events, job results, Markdown report download, static frontend, safety limits. |
+| `static/` | Review workbench frontend (`index.html`, `style.css`, `app.js`); no frameworks and no build step. |
 
 Agent flow:
 
@@ -93,6 +95,48 @@ To run a subset (for a quick check without waiting for ten diffs through the LLM
 venv\Scripts\python.exe eval.py --cases case_01_sql_injection.diff,case_03_command_injection.diff,case_06_healthcheck.diff,case_08_docs.diff
 ```
 
+Web API and review workbench (FastAPI + static frontend, no build step):
+
+```powershell
+venv\Scripts\python.exe -m uvicorn api:app --host 0.0.0.0 --port 8000
+```
+
+Open `http://localhost:8000/`. The page accepts a GitHub pull request URL (`https://github.com/owner/repo/pull/123`), a `.diff` upload (500 KB limit) or the built-in demo, and shows the diff with findings, the risk score and breakdown, and the agent trace live over Server-Sent Events.
+
+API endpoints:
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/healthz` | Health check: `{"ok": true}`. |
+| `POST` | `/api/analyze` | JSON `{"pr_url": "..."}` or `{"demo": true}`, or multipart `.diff` in the `file` field. Returns `202` with `{"job_id": "..."}`. |
+| `GET` | `/api/jobs/{id}/events` | Server-Sent Events: one `agent` event per finished agent (with `agent`, `tool`, `duration_ms`, `summary`, `status`), then `done`. |
+| `GET` | `/api/jobs/{id}` | Full result JSON: `files` with parsed diff lines, `findings`, `risk_score`, `risk_breakdown`, `trace`, `report_markdown`, `warnings`, tests. |
+| `GET` | `/api/jobs/{id}/report.md` | Markdown report download. |
+
+Public-instance limits enforced by `api.py`: only `https://github.com/{owner}/{repo}/pull/{number}` URLs, 500 KB maximum diff, 5 analyses per client IP per hour (in memory), and a 5 minute job timeout. Submitted pull requests and uploads are never executed: pytest runs only for the built-in demo, and the trace records `not run: submitted code is never executed on this server` for everything else. If the language model fails, the job degrades to static analysis only and the result carries the warning `Language model unavailable: showing static analysis only.`
+
+## Deployment
+
+Not deployed yet. Start command (local):
+
+```powershell
+venv\Scripts\python.exe -m uvicorn api:app --host 0.0.0.0 --port 8000
+```
+
+On a host that injects `$PORT`:
+
+```bash
+uvicorn api:app --host 0.0.0.0 --port $PORT
+```
+
+Environment variables the host must set:
+
+- `LLM_BASE_URL`: OpenAI-compatible base URL
+- `LLM_API_KEY`: API key
+- `MODEL_NAME`: model name
+
+Optional: `GITHUB_TOKEN` for private repositories or higher GitHub API limits. Environment variables take precedence over `.env`, which is git-ignored and should not exist on the host; set the values as host secrets. Run a single uvicorn worker: jobs and rate-limit counters live in memory. `static/` is served by FastAPI, so there is no frontend build step. See `DEPLOY_NOTES.md` for details, including the note that free LLM models are rate limited.
+
 ## Demo data
 
 `demo_repo/` is a small Flask app in its post-PR state:
@@ -129,4 +173,5 @@ Both systems classified all four selected diffs correctly: the graph gave risk s
 
 - Assumptions and design choices are listed in `NOTES.md`.
 - Bandit and pytest only see files that exist locally. A remote PR URL downloads the changed files only; tests from a PR are not run in a full checkout with its dependencies.
+- Through the API, submitted pull requests and uploads never run pytest; only the built-in demo runs its test. See `FRONTEND_DONE.md` for the verification record of the API and frontend.
 - Risk scores and LLM confidence values are heuristics, not proof of a vulnerability.
