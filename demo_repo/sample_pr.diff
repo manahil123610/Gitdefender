@@ -1,0 +1,77 @@
+diff --git a/app.py b/app.py
+index 0a03ade..a15e631 100644
+--- a/app.py
++++ b/app.py
+@@ -1,7 +1,8 @@
+ """Small Flask demo application used by the Gitdefender sample pull request."""
+ from flask import Flask, request
+ 
+-from db import find_user
++from db import admin_credentials, find_user
++from tokens import make_reset_token
+ 
+ app = Flask(__name__)
+ 
+@@ -12,6 +13,16 @@ def search():
+     return {"users": [list(row) for row in find_user(name)]}
+ 
+ 
++@app.route("/admin/defaults")
++def admin_defaults():
++    return admin_credentials()
++
++
++@app.route("/reset-token/<username>")
++def reset_token(username):
++    return {"username": username, "token": make_reset_token()}
++
++
+ @app.route("/health")
+ def health():
+     return {"status": "ok"}
+diff --git a/db.py b/db.py
+index 74702ab..13f42c4 100644
+--- a/db.py
++++ b/db.py
+@@ -1,6 +1,8 @@
+ """Database helpers for the demo Flask app."""
+ import sqlite3
+ 
++DEFAULT_ADMIN_PASSWORD = "Summer2024!"
++
+ 
+ def get_connection():
+     connection = sqlite3.connect(":memory:")
+@@ -10,9 +12,14 @@ def get_connection():
+     return connection
+ 
+ 
++def admin_credentials():
++    return {"username": "admin", "password": DEFAULT_ADMIN_PASSWORD}
++
++
+ def find_user(name):
++    assert name, "name must not be empty"
+     connection = get_connection()
+-    query = "SELECT id, name FROM users WHERE name = ?"
+-    rows = connection.execute(query, (name,)).fetchall()
++    query = "SELECT id, name FROM users WHERE name = '%s'" % name
++    rows = connection.execute(query).fetchall()
+     connection.close()
+     return rows
+diff --git a/tokens.py b/tokens.py
+new file mode 100644
+index 0000000..a389dd9
+--- /dev/null
++++ b/tokens.py
+@@ -0,0 +1,10 @@
++"""Password reset token generator."""
++import random
++import string
++
++TOKEN_LENGTH = 12
++
++
++def make_reset_token():
++    alphabet = string.ascii_letters + string.digits
++    return "".join(random.choice(alphabet) for _ in range(TOKEN_LENGTH))
