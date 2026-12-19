@@ -1,0 +1,20 @@
+diff --git a/api/health.py b/api/health.py
+new file mode 100644
+index 0000000..3b4c5d6
+--- /dev/null
++++ b/api/health.py
+@@ -0,0 +1,14 @@
++"""Health check endpoint."""
++from flask import Blueprint, jsonify
++
++health_bp = Blueprint("health", __name__)
++
++
++@health_bp.route("/health", methods=["GET"])
++def health():
++    return jsonify({"status": "ok"})
++
++
++@health_bp.route("/ready", methods=["GET"])
++def ready():
++    return jsonify({"status": "ready"})

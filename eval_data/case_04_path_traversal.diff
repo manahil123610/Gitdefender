@@ -1,0 +1,31 @@
+diff --git a/files/download.py b/files/download.py
+index 5c6d7e8..9f0a1b2 100644
+--- a/files/download.py
++++ b/files/download.py
+@@ -1,8 +1,12 @@
+ """File download endpoint."""
++import os
++
++from flask import request, send_file
++
+ BASE_DIR = "/srv/app/uploads"
+ 
+ 
+-def resolve_path(name):
+-    return os.path.join(BASE_DIR, name)
++def download():
++    name = request.args.get("name", "")
++    path = os.path.join(BASE_DIR, name)
++    return send_file(path)
+diff --git a/tests/test_download.py b/tests/test_download.py
+index 6d7e8f9..0a1b2c3 100644
+--- a/tests/test_download.py
++++ b/tests/test_download.py
+@@ -1,5 +1,8 @@
+ from files.download import download
+ 
+ 
+ def test_download_accepts_name():
+-    assert download("report.txt")
++    response = download()
++    assert response.status_code == 200
