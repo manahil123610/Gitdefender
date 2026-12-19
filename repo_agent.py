@@ -8,6 +8,7 @@ from pathlib import Path
 
 import requests
 
+from runtime_paths import cache_dir
 from state import FileChange, GitState, TraceEvent
 
 PR_URL_RE = re.compile(r"github\.com/([^/]+)/([^/]+)/pull/(\d+)")
@@ -104,7 +105,7 @@ def fetch_github_pr(url: str) -> tuple[str, list[FileChange], str]:
     if meta_response.status_code != 200:
         raise RuntimeError(f"GitHub API returned HTTP {meta_response.status_code} for PR metadata")
     sha = (meta_response.json().get("head") or {}).get("sha") or ""
-    dest = Path(__file__).resolve().parent / ".cache" / f"pr_{owner}_{repo}_{number}"
+    dest = cache_dir() / f"pr_{owner}_{repo}_{number}"
     if sha:
         _download_pr_files(owner, repo, sha, changes, dest)
     return diff_text, changes, str(dest)

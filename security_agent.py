@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -84,10 +85,13 @@ def _run_bandit(target_root: Path, changes: list[FileChange]) -> tuple[list[dict
     if not to_scan:
         return [], notes
 
+    env = os.environ.copy()
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
     try:
         completed = subprocess.run(
-            [sys.executable, "-m", "bandit", "-f", "json", "-q", *to_scan],
+            [sys.executable, "-B", "-m", "bandit", "-f", "json", "-q", *to_scan],
             cwd=str(root),
+            env=env,
             capture_output=True,
             text=True,
             encoding="utf-8",

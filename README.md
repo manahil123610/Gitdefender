@@ -1,3 +1,10 @@
+---
+title: Gitdefender
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Gitdefender
 
 Multi-agent risk analysis for pull request diffs. A local diff file, a `.diff` upload or a GitHub PR URL goes in; a Markdown report with findings, test status, an agent trace and a 0 to 100 risk score comes out. Interfaces: CLI (`main.py`), Streamlit app (`app.py`), and a FastAPI backend with a static web review workbench (`api.py`, `static/`).
@@ -139,6 +146,8 @@ Environment variables the host must set:
 - `MODEL_NAME`: model name
 
 Optional: `GITHUB_TOKEN` for private repositories or higher GitHub API limits. Environment variables take precedence over `.env`, which is git-ignored and should not exist on the host; set the values as host secrets. Run a single uvicorn worker: jobs and rate-limit counters live in memory. `static/` is served by FastAPI, so there is no frontend build step, and `demo_result.json` must be present next to `api.py` for the demo (it is committed with the repo; if missing or unreadable, demo requests return HTTP 503 `Demo result is not available on this server.`). The demo request does not need the LLM variables; PR URL and upload analyses still do. See `DEPLOY_NOTES.md` for details, including the note that free LLM models are rate limited.
+
+For Hugging Face Spaces (Docker SDK, free CPU, port 7860), the repo includes `Dockerfile`, `.dockerignore` and the Space metadata block at the top of this README; see the Hugging Face Spaces section in `DEPLOY_NOTES.md` for the secret (`LLM_API_KEY`), variables (`LLM_BASE_URL`, `MODEL_NAME`) and runtime paths.
 
 ## Demo data
 

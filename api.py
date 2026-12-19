@@ -25,13 +25,15 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(dotenv_path=BASE_DIR / ".env", override=False)
 
 from graph import get_graph  # noqa: E402
+from runtime_paths import cache_dir  # noqa: E402
 from state import GitState, TraceEvent  # noqa: E402
 
 STATIC_DIR = BASE_DIR / "static"
 DEMO_RESULT_PATH = BASE_DIR / "demo_result.json"
 # Delay between replayed trace events so the live trace still animates.
 DEMO_REPLAY_DELAY_SECONDS = 0.4
-EMPTY_SCAN_ROOT = BASE_DIR / ".cache" / "upload_scan_empty"
+# Writable cache lives under /tmp in a container, the local .cache folder otherwise.
+EMPTY_SCAN_ROOT = cache_dir() / "upload_scan_empty"
 
 MAX_DIFF_BYTES = 500 * 1024
 MAX_JSON_BYTES = 16 * 1024

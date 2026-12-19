@@ -14,10 +14,12 @@ from typing import Any
 
 from dotenv import load_dotenv
 
+from runtime_paths import cache_dir
+
 load_dotenv()
 
 ROOT = Path(__file__).resolve().parent
-CACHE_DIR = ROOT / ".cache"
+CACHE_DIR = cache_dir()
 # 5 attempts in total: the first call plus 4 retries.
 RETRY_WAITS = (20, 40, 60, 90)
 REQUEST_TIMEOUT = 60.0

@@ -1,6 +1,7 @@
 """Testing agent: run pytest in the target folder with a 60 second timeout."""
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import time
@@ -49,10 +50,13 @@ def testing_node(state: GitState | dict) -> dict:
     timed_out = False
     output = ""
     returncode: int | None = None
+    env = os.environ.copy()
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
     try:
         completed = subprocess.run(
-            [sys.executable, "-m", "pytest", "-q", "--tb=short"],
+            [sys.executable, "-B", "-m", "pytest", "-q", "--tb=short", "-p", "no:cacheprovider"],
             cwd=str(root),
+            env=env,
             capture_output=True,
             text=True,
             encoding="utf-8",
