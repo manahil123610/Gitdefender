@@ -4,6 +4,14 @@ sdk: docker
 app_port: 7860
 pinned: false
 ---
+<img width="941" height="425" alt="Screenshot 2026-12-20 015231" src="https://github.com/user-attachments/assets/6ad0c8ac-7fef-42d6-9541-61edb4271f1c" />
+<img width="875" height="418" alt="Screenshot 2026-12-20 015323" src="https://github.com/user-attachments/assets/4ba86102-efcf-4eee-9eb3-0d0dc2efd488" />
+<img width="901" height="420" alt="Screenshot 2026-12-20 015423" src="https://github.com/user-attachments/assets/0f6ecd14-dab8-4cc3-a6b6-c77e1f3c62db" />
+<img width="892" height="363" alt="Screenshot 2026-12-20 015452" src="https://github.com/user-attachments/assets/99b67d8f-c577-4584-93f6-f9e16019848a" />
+
+
+
+
 
 # Gitdefender
 
