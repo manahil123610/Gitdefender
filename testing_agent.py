@@ -9,6 +9,7 @@ from pathlib import Path
 from state import GitState, TestResult, TraceEvent
 
 TIMEOUT_SECONDS = 60
+SUBMITTED_CODE_NOT_RUN = "not run: submitted code is never executed on this server"
 
 
 def _as_state(state: GitState | dict) -> GitState:
@@ -32,6 +33,11 @@ def _summarize(output: str, returncode: int | None, timed_out: bool) -> str:
 def testing_node(state: GitState | dict) -> dict:
     state = _as_state(state)
     started = time.perf_counter()
+    if not state.run_tests:
+        result = TestResult(status="not_run", summary=SUBMITTED_CODE_NOT_RUN)
+        event = TraceEvent(agent="testing", tool="pytest", duration=round(time.perf_counter() - started, 3),
+                           summary=SUBMITTED_CODE_NOT_RUN)
+        return {"tests": result, "testing_event": event}
     root = Path(state.target_root) if state.target_root else None
     if root is None or not root.is_dir():
         reason = "skipped: target folder is not available" if root is None else f"skipped: target folder not found ({root})"

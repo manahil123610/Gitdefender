@@ -53,6 +53,8 @@ class GitState(BaseModel):
     diff_path: str = ""
     diff_text: str = ""
     target_root: str = ""
+    # API safety: submitted PRs and uploads set this to False so pytest never runs on untrusted code.
+    run_tests: bool = True
     changed_files: list[FileChange] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     # The three parallel branches write to separate fields; the join node merges them.
